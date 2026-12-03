@@ -1,17 +1,23 @@
+# Python virtual environments
+venv/
+venv312/
+.venv/
+backend/venv/
+backend/venv312/
+
+# Python cache
 __pycache__/
 *.py[cod]
-venv/
-.venv/
+.pytest_cache/
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
-.pytest_cache/
+
+# Frontend dependencies
 node_modules/
 dist/
-uploads/
-qdrant_storage/
-*.db
-*.sqlite3
+
+# OS files
 .DS_Store
-.idea/
-*.log
