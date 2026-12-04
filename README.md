@@ -387,10 +387,6 @@ The tests cover areas including:
 - PDF upload validation.
 - Duplicate document detection.
 
-## 🗺️ Development Roadmap
-
-The project is being developed incrementally.
-
 ## 🔐 Data Sources and Reliability
 
 The project is intended to use trusted and official Sri Lankan information sources, such as:
