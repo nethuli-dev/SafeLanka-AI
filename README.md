@@ -391,52 +391,6 @@ The tests cover areas including:
 
 The project is being developed incrementally.
 
-### Phase 1 – Project Foundation
-
-- [x] Project structure and environment setup
-- [x] FastAPI backend initialization
-- [x] React and TypeScript frontend initialization
-- [x] Qdrant Docker configuration
-
-### Phase 2 – Knowledge Base and Semantic Search
-
-- [x] PDF upload and validation
-- [x] PDF text extraction
-- [x] Text cleaning and chunking
-- [x] Multilingual embedding generation
-- [x] Qdrant vector storage
-- [x] Semantic search API
-- [x] Duplicate document detection
-
-### Phase 3 – Retrieval-Augmented Generation
-
-- [ ] Integrate an LLM for grounded answer generation
-- [ ] Retrieve and format supporting evidence
-- [ ] Generate answers with document citations
-- [ ] Add evidence relevance and confidence handling
-
-### Phase 4 – Frontend Integration
-
-- [ ] Build the complete disaster-assistant interface
-- [ ] Integrate frontend with backend APIs
-- [ ] Implement interactive question-and-answer functionality
-- [ ] Display source documents and page references
-
-### Phase 5 – Advanced Capabilities
-
-- [ ] Improve retrieval using hybrid search and reranking
-- [ ] Add Sinhala, Tamil, and English response support
-- [ ] Integrate verified disaster alerts and weather information
-- [ ] Add district-based information filtering
-- [ ] Improve evaluation and response reliability
-
-### Phase 6 – Deployment and Documentation
-
-- [ ] Dockerize the complete application
-- [ ] Deploy the frontend and backend
-- [ ] Configure production database services
-- [ ] Complete technical documentation
-
 ## 🔐 Data Sources and Reliability
 
 The project is intended to use trusted and official Sri Lankan information sources, such as:
