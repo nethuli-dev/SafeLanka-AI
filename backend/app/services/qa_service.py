@@ -1,6 +1,7 @@
 """Answer a question from the knowledge base (RAG orchestration).
 
-Flow: retrieve_chunks -> prepare_rag_request -> generate_text -> result.
+Flow: retrieve_chunks -> prepare_rag_request -> generate_text ->
+validate_citations -> result.
 
 Gemini is called only when preparation is "ready"; every other outcome returns
 a fixed message, never a generated or invented answer. Errors from the
@@ -14,6 +15,7 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
+from app.services.citation_service import CitationStatus, validate_citations
 from app.services.gemini_service import generate_text
 from app.services.rag_service import (
     DEFAULT_CONTEXT_MAX_CHARS,
@@ -69,6 +71,10 @@ class QAResult:
     sources: tuple[QASource, ...] = ()
     source_ids: tuple[int, ...] = ()
     model: str | None = None  # set whenever Gemini was called
+    # Citation check of an "answered" result; None/empty for every other status.
+    citation_status: CitationStatus | None = None
+    cited_source_ids: tuple[int, ...] = ()
+    invalid_citations: tuple[str, ...] = ()
 
 
 def _sources_sent_to_gemini(
@@ -125,11 +131,22 @@ def answer_question(
         return _not_answered("insufficient_evidence", model=result.model)
 
     sources = _sources_sent_to_gemini(retrieval.chunks, preparation.included_source_ids)
-    logger.info("RAG question answered: sources=%d", len(sources))
+    # Check against the exact IDs sent to Gemini (may have gaps), never 1..N.
+    citations = validate_citations(result.text, preparation.included_source_ids)
+    logger.info(
+        "RAG question answered: sources=%d citation_status=%s cited=%d invalid=%d",
+        len(sources),
+        citations.status,
+        len(citations.cited_source_ids),
+        len(citations.invalid_citations),
+    )
     return QAResult(
         answer=result.text,
         status="answered",
         sources=sources,
         source_ids=tuple(source.source_id for source in sources),
         model=result.model,
+        citation_status=citations.status,
+        cited_source_ids=citations.cited_source_ids,
+        invalid_citations=citations.invalid_citations,
     )

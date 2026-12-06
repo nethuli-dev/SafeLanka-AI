@@ -26,8 +26,11 @@ client = TestClient(app)
 QUESTION = "What should I do during a flood warning?"
 FAKE_MODEL = "gemini-test-model"
 EVIDENCE_HEADER = "EVIDENCE (JSON array of sources):"
-RESPONSE_KEYS = {"answer", "status", "sources", "source_ids", "model"}
-SOURCE_KEYS = {"source_id", "filename", "page_number", "document_id"}
+RESPONSE_KEYS = {
+    "answer", "status", "sources", "source_ids", "model",
+    "citation_status", "cited_source_ids", "invalid_citations",
+}
+SOURCE_KEYS = {"source_id", "filename", "page_number", "document_id", "cited"}
 
 
 def make_chunk(source_id, text=None, **overrides):
@@ -101,6 +104,11 @@ def evidence_sent_to_gemini(generate_mock):
     return json.loads(prompt.split(f"\n\n{EVIDENCE_HEADER}\n", 1)[1])
 
 
+def assert_no_citations(data):
+    assert data["citation_status"] is None
+    assert data["cited_source_ids"] == [] and data["invalid_citations"] == []
+
+
 # --- Successful answers -------------------------------------------------------
 
 def test_valid_question_returns_answer(pipeline):
@@ -114,9 +122,14 @@ def test_valid_question_returns_answer(pipeline):
     assert data["model"] == FAKE_MODEL
     assert data["source_ids"] == [1, 2]
     assert data["sources"] == [
-        {"source_id": 1, "filename": "dmc_flood_guide.pdf", "page_number": 4, "document_id": "doc-123"},
-        {"source_id": 2, "filename": "dmc_flood_guide.pdf", "page_number": 5, "document_id": "doc-123"},
+        {"source_id": 1, "filename": "dmc_flood_guide.pdf", "page_number": 4,
+         "document_id": "doc-123", "cited": True},
+        {"source_id": 2, "filename": "dmc_flood_guide.pdf", "page_number": 5,
+         "document_id": "doc-123", "cited": True},
     ]
+    assert data["citation_status"] == "valid"
+    assert data["cited_source_ids"] == [1, 2]
+    assert data["invalid_citations"] == []
     for source in data["sources"]:
         assert set(source) == SOURCE_KEYS  # no text, score, chunk_id or vectors
 
@@ -195,6 +208,7 @@ def test_collection_missing_does_not_call_gemini(pipeline):
     assert data["status"] == "no_documents"
     assert data["answer"] == qa_service.QA_MESSAGES["no_documents"]
     assert data["sources"] == [] and data["source_ids"] == [] and data["model"] is None
+    assert_no_citations(data)
     pipeline.generate.assert_not_called()
 
 
@@ -208,6 +222,7 @@ def test_no_sources_does_not_call_gemini(pipeline):
     assert data["status"] == "no_relevant_evidence"
     assert data["answer"] == qa_service.QA_MESSAGES["no_relevant_evidence"]
     assert data["sources"] == [] and data["source_ids"] == [] and data["model"] is None
+    assert_no_citations(data)
     pipeline.generate.assert_not_called()
 
 
@@ -218,6 +233,7 @@ def test_no_sources_fit_does_not_call_gemini(pipeline):
 
     assert data["status"] == "evidence_too_large"
     assert data["sources"] == [] and data["model"] is None
+    assert_no_citations(data)
     pipeline.generate.assert_not_called()
 
 
@@ -234,6 +250,7 @@ def test_not_found_reply_is_insufficient_evidence(pipeline, reply):
     assert "NOT_FOUND" not in data["answer"]
     assert data["sources"] == [] and data["source_ids"] == []
     assert data["model"] == FAKE_MODEL  # Gemini was consulted
+    assert_no_citations(data)
 
 
 # --- Request validation -------------------------------------------------------
@@ -402,3 +419,170 @@ def test_question_separators_reach_gemini_escaped(pipeline):
     prompt = pipeline.generate.call_args.args[0]
     assert "\u2028" not in prompt and "\u2029" not in prompt
     assert prompt.splitlines().count(EVIDENCE_HEADER) == 1
+
+
+# --- Citation validation ------------------------------------------------------
+
+def set_answer(pipeline, text, chunks=None):
+    if chunks is not None:
+        pipeline.retrieve.return_value = make_retrieval(chunks)
+    pipeline.generate.return_value = GeminiResult(text=text, model=FAKE_MODEL)
+
+
+def cited_flags(data):
+    return {source["source_id"]: source["cited"] for source in data["sources"]}
+
+
+def test_fully_valid_citations(pipeline):
+    set_answer(pipeline, "Move to higher ground [2]. Take documents [1][2].")
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["status"] == "answered"
+    assert data["citation_status"] == "valid"
+    assert data["cited_source_ids"] == [2, 1]
+    assert data["invalid_citations"] == []
+    assert cited_flags(data) == {1: True, 2: True}
+
+
+def test_partially_valid_citations(pipeline):
+    answer = "Move to higher ground [1]. Call the hotline [7]. Stay calm [Source 2]."
+    set_answer(pipeline, answer)
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["status"] == "answered"
+    assert data["answer"] == answer  # invalid citations are not removed
+    assert data["citation_status"] == "partially_valid"
+    assert data["cited_source_ids"] == [1]
+    assert data["invalid_citations"] == ["[7]", "[Source 2]"]
+    assert cited_flags(data) == {1: True, 2: False}  # [Source 2] is not verified
+
+
+def test_all_citations_invalid(pipeline):
+    answer = "Move to higher ground [0]. Boil water [1-2]. Stay calm [ 1 ]."
+    set_answer(pipeline, answer)
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["status"] == "answered"
+    assert data["answer"] == answer
+    assert data["citation_status"] == "invalid"
+    assert data["cited_source_ids"] == []
+    assert data["invalid_citations"] == ["[0]", "[1-2]", "[ 1 ]"]
+    assert cited_flags(data) == {1: False, 2: False}
+    assert data["source_ids"] == [1, 2]  # evidence sent is still reported
+
+
+def test_missing_citations(pipeline):
+    answer = "1. Move to higher ground.\n2. See [the guide](https://example.com)."
+    set_answer(pipeline, answer)
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["status"] == "answered"
+    assert data["answer"] == answer
+    assert data["citation_status"] == "missing"
+    assert data["cited_source_ids"] == [] and data["invalid_citations"] == []
+    assert cited_flags(data) == {1: False, 2: False}
+
+
+def test_gapped_source_ids_validate_against_evidence_sent(pipeline):
+    # Source 2 does not fit the context budget, so Gemini only sees 1 and 3.
+    chunks = [make_chunk(1), make_chunk(2, "x" * 13_000), make_chunk(3)]
+    set_answer(pipeline, "Move [1]. Boil water [2]. Stay informed [3].", chunks)
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["source_ids"] == [1, 3]
+    assert data["citation_status"] == "partially_valid"
+    assert data["cited_source_ids"] == [1, 3]
+    assert data["invalid_citations"] == ["[2]"]  # retrieved, but never sent to Gemini
+    assert cited_flags(data) == {1: True, 3: True}
+
+
+def test_cited_flag_only_for_validly_cited_sources(pipeline):
+    chunks = [make_chunk(1), make_chunk(2), make_chunk(3)]
+    set_answer(pipeline, "Move to higher ground [3].", chunks)
+
+    data = ask({"question": QUESTION}).json()
+
+    assert [source["source_id"] for source in data["sources"]] == [1, 2, 3]
+    assert cited_flags(data) == {1: False, 2: False, 3: True}
+
+
+def test_unicode_answer_with_citations_preserved(pipeline):
+    answer = "ගංවතුරකදී උස් ස්ථානයකට යන්න [1]. வெள்ளத்தின் போது கவனமாக இருங்கள் [2][9]."
+    set_answer(pipeline, answer)
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["answer"] == answer
+    assert data["citation_status"] == "partially_valid"
+    assert data["cited_source_ids"] == [1, 2]
+    assert data["invalid_citations"] == ["[9]"]
+
+
+def test_citations_validated_against_included_source_ids(pipeline, monkeypatch):
+    spy = MagicMock(side_effect=qa_service.validate_citations)
+    monkeypatch.setattr(qa_service, "validate_citations", spy)
+    chunks = [make_chunk(1), make_chunk(2, "x" * 13_000), make_chunk(3)]
+    set_answer(pipeline, "Move [1].", chunks)
+
+    ask({"question": QUESTION})
+
+    spy.assert_called_once_with("Move [1].", [1, 3])
+
+
+def test_citations_not_validated_when_not_answered(pipeline, monkeypatch):
+    spy = MagicMock(side_effect=qa_service.validate_citations)
+    monkeypatch.setattr(qa_service, "validate_citations", spy)
+    set_answer(pipeline, "NOT_FOUND")
+
+    data = ask({"question": QUESTION}).json()
+
+    assert data["status"] == "insufficient_evidence"
+    spy.assert_not_called()
+
+
+def test_citation_validation_error_is_handled_safely(pipeline, monkeypatch, caplog):
+    monkeypatch.setattr(
+        qa_service, "validate_citations", MagicMock(side_effect=RuntimeError("Move to higher ground"))
+    )
+
+    response = ask({"question": QUESTION})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "An unexpected error occurred while answering the question."}
+    assert "Move to higher ground" not in caplog.text
+
+
+def test_citation_response_exposes_no_internal_data(pipeline):
+    set_answer(pipeline, "Move [1]. Unknown [5].")
+
+    response = ask({"question": QUESTION})
+
+    data = response.json()
+    assert set(data) == RESPONSE_KEYS
+    for source in data["sources"]:
+        assert set(source) == SOURCE_KEYS
+    prompt = pipeline.generate.call_args.args[0]
+    assert prompt not in response.text
+    assert RAG_SYSTEM_INSTRUCTION not in response.text
+    assert EVIDENCE_HEADER not in response.text
+    for chunk in pipeline.chunks:
+        assert chunk.text not in response.text
+
+
+def test_answer_and_citations_not_logged(pipeline, caplog):
+    answer = "Unique generated answer text about sandbags [1]. Bad [Source 7]."
+    set_answer(pipeline, answer)
+
+    with caplog.at_level("DEBUG"):
+        data = ask({"question": QUESTION}).json()
+
+    assert data["citation_status"] == "partially_valid"
+    assert "citation_status=partially_valid cited=1 invalid=1" in caplog.text
+    assert "sandbags" not in caplog.text
+    assert "[Source 7]" not in caplog.text
+    assert QUESTION not in caplog.text

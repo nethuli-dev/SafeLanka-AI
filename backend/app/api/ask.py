@@ -8,6 +8,7 @@ from app.services.gemini_service import (
     GeminiConfigurationError,
     GeminiServiceError,
 )
+from app.services.citation_service import CitationStatus
 from app.services.qa_service import QAStatus, answer_question
 from app.services.retrieval_service import RetrievalError
 
@@ -48,6 +49,7 @@ class AskSource(BaseModel):
     filename: str
     page_number: int | None
     document_id: str
+    cited: bool  # True only if the answer cites this source with a valid [n]
 
 
 class AskResponse(BaseModel):
@@ -56,6 +58,10 @@ class AskResponse(BaseModel):
     sources: list[AskSource]
     source_ids: list[int]
     model: str | None
+    # None unless status is "answered". Invalid citations are listed, never verified.
+    citation_status: CitationStatus | None
+    cited_source_ids: list[int]
+    invalid_citations: list[str]
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -83,6 +89,7 @@ async def ask_question(request: AskRequest):
             detail="An unexpected error occurred while answering the question."
         ) from error
 
+    cited_ids = set(result.cited_source_ids)
     return AskResponse(
         answer=result.answer,
         status=result.status,
@@ -92,9 +99,13 @@ async def ask_question(request: AskRequest):
                 filename=source.filename,
                 page_number=source.page_number,
                 document_id=source.document_id,
+                cited=source.source_id in cited_ids,
             )
             for source in result.sources
         ],
         source_ids=list(result.source_ids),
         model=result.model,
+        citation_status=result.citation_status,
+        cited_source_ids=list(result.cited_source_ids),
+        invalid_citations=list(result.invalid_citations),
     )
