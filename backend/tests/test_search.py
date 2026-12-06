@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from qdrant_client.http.exceptions import ResponseHandlingException
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from app.api import search as search_api
 from app.main import app
@@ -461,3 +461,137 @@ def test_defect_embedding_error_should_not_print_query(mock_embedding, mock_qdra
 
     output = capsys.readouterr()
     assert QUERY not in output.out + output.err
+
+
+# --- Additional coverage: top_k, unexpected Qdrant data, other exceptions -----
+
+
+def qdrant_http_error(status_code, reason, body):
+    return UnexpectedResponse(status_code, reason, body, httpx.Headers())
+
+
+@pytest.mark.parametrize("top_k", [2, 3, 7])
+def test_search_top_k_values_passed_through(mock_embedding, mock_qdrant, top_k):
+    points = [make_point(0.9 - i / 100, chunk_id=f"page-4-chunk-{i}") for i in range(top_k)]
+    mock_qdrant.query_points.return_value = SimpleNamespace(points=points)
+
+    data = search({"query": QUERY, "top_k": top_k}).json()
+
+    mock_qdrant.query_points.assert_called_once_with(
+        collection_name="safelanka_knowledge",
+        query=FAKE_EMBEDDING,
+        limit=top_k,
+        with_payload=True,
+    )
+    assert data["top_k"] == top_k
+    assert data["total_results"] == top_k
+    # Qdrant's ranking order is preserved.
+    assert [r["chunk_id"] for r in data["results"]] == [f"page-4-chunk-{i}" for i in range(top_k)]
+
+
+def test_search_total_results_counts_returned_points_not_top_k(mock_embedding, mock_qdrant):
+    mock_qdrant.query_points.return_value = SimpleNamespace(points=[make_point()])
+
+    data = search({"query": QUERY, "top_k": 10}).json()
+
+    assert data["top_k"] == 10
+    assert data["total_results"] == 1
+
+
+def test_search_sinhala_and_tamil_queries(mock_embedding, mock_qdrant):
+    for query in ["ගංවතුරකදී මා කළ යුත්තේ කුමක්ද?", "வெள்ளத்தின் போது என்ன செய்ய வேண்டும்?"]:
+        response = search({"query": query})
+
+        assert response.status_code == 200
+        assert response.json()["query"] == query
+        mock_embedding.assert_called_with(query)
+
+
+@pytest.mark.parametrize(
+    "query_response",
+    [
+        SimpleNamespace(),                                                    # no .points
+        SimpleNamespace(points=None),
+        SimpleNamespace(points=[SimpleNamespace(score=None, payload={})]),
+        SimpleNamespace(points=[SimpleNamespace(score="high", payload={})]),
+        SimpleNamespace(points=[SimpleNamespace(score=0.5, payload=["not", "a", "dict"])]),
+    ],
+    ids=["no-points-attribute", "points-none", "score-none", "score-not-numeric", "payload-not-dict"],
+)
+def test_search_malformed_qdrant_result_returns_generic_500(mock_embedding, mock_qdrant, query_response):
+    mock_qdrant.query_points.return_value = query_response
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": GENERIC_500}
+
+
+def test_search_payload_values_are_returned_without_type_checks(mock_embedding, mock_qdrant):
+    # Current behaviour: /api/search has no response model, so payload values
+    # are passed through as stored. Ingestion always writes the right types.
+    mock_qdrant.query_points.return_value = SimpleNamespace(
+        points=[SimpleNamespace(score=0.5, payload={"text": 5, "filename": None, "page_number": "4"})]
+    )
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 200
+    assert response.json()["results"] == [{
+        "text": 5, "filename": None, "page_number": "4",
+        "document_id": "", "chunk_id": "", "score": 0.5,
+    }]
+
+
+@pytest.mark.parametrize(
+    "error, leaked_text",
+    [
+        (ResponseHandlingException(httpx.ReadTimeout("timed out after 10s")), "timed out"),
+        (qdrant_http_error(500, "Internal Server Error", b"internal qdrant detail"), "internal qdrant detail"),
+        (
+            qdrant_http_error(400, "Bad Request", b'{"status":{"error":"Vector dimension error: expected dim: 384"}}'),
+            "dimension",
+        ),
+        (
+            # Collection deleted between collection_exists() and query_points().
+            qdrant_http_error(404, "Not Found", b'{"status":{"error":"Collection safelanka_knowledge doesn\'t exist!"}}'),
+            "doesn't exist",
+        ),
+    ],
+    ids=["timeout", "qdrant-500", "qdrant-400-dimension", "qdrant-404-collection-deleted"],
+)
+def test_search_other_qdrant_errors_return_generic_500(mock_embedding, mock_qdrant, error, leaked_text):
+    mock_qdrant.query_points.side_effect = error
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": GENERIC_500}
+    assert leaked_text not in response.text
+
+
+def test_search_model_load_failure_through_real_embedding_service(mock_qdrant, monkeypatch):
+    # Real generate_query_embedding; only model loading is replaced (and fails).
+    monkeypatch.setattr(search_api, "generate_query_embedding", embedding_service.generate_query_embedding)
+    monkeypatch.setattr(
+        embedding_service, "get_embedding_model",
+        MagicMock(side_effect=OSError("Can't load model from /Users/someone/.cache/huggingface")),
+    )
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": GENERIC_500}
+    assert "huggingface" not in response.text
+    mock_qdrant.collection_exists.assert_not_called()
+    mock_qdrant.query_points.assert_not_called()
+
+
+def test_search_error_responses_have_only_detail(mock_embedding, mock_qdrant):
+    mock_qdrant.query_points.side_effect = qdrant_unavailable_error()
+
+    response = search({"query": QUERY})
+
+    assert set(response.json()) == {"detail"}
+    assert QUERY not in response.text
+    assert "0.123456" not in response.text
