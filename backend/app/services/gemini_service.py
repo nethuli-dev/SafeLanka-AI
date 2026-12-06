@@ -85,8 +85,33 @@ def _get_client(api_key: str) -> genai.Client:
     )
 
 
-def generate_text(prompt: str) -> GeminiResult:
+def _build_generation_config(
+    system_instruction: str | None,
+    temperature: float | None,
+) -> genai_types.GenerateContentConfig | None:
+    """Return a config holding only the settings that were provided, or None."""
+    config_fields = {}
+    if system_instruction is not None and system_instruction.strip():
+        config_fields["system_instruction"] = system_instruction.strip()
+    if temperature is not None:  # 0.0 is a valid temperature
+        config_fields["temperature"] = temperature
+    if not config_fields:
+        return None
+    return genai_types.GenerateContentConfig(**config_fields)
+
+
+def generate_text(
+    prompt: str,
+    *,
+    system_instruction: str | None = None,
+    temperature: float | None = None,
+) -> GeminiResult:
     """Send ``prompt`` to Gemini and return the generated text.
+
+    ``system_instruction`` (rules the model must follow, e.g. "answer only from
+    the provided sources") and ``temperature`` (lower = more focused and
+    consistent) are optional. When neither is given, no ``config`` is sent and
+    the request is the same as before these options existed.
 
     This is a blocking call: from async code, run it with
     ``fastapi.concurrency.run_in_threadpool``.
@@ -107,11 +132,13 @@ def generate_text(prompt: str) -> GeminiResult:
             "Gemini AI is not configured on the server: GEMINI_MODEL is not set."
         )
 
+    request = {"model": model, "contents": cleaned_prompt}
+    config = _build_generation_config(system_instruction, temperature)
+    if config is not None:
+        request["config"] = config
+
     try:
-        response = _get_client(api_key).models.generate_content(
-            model=model,
-            contents=cleaned_prompt,
-        )
+        response = _get_client(api_key).models.generate_content(**request)
     except genai_errors.APIError as error:
         # Log only the status code/status: never the request, headers or key.
         logger.error(

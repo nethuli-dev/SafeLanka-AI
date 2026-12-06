@@ -9,6 +9,7 @@ import google.genai.client as genai_client_module
 from google import genai
 from google.genai import Client as ImportedGeminiClient  # bound before fixtures run
 from google.genai import errors as genai_errors
+from google.genai import types as genai_types
 
 from app.main import app
 from app.services import gemini_service
@@ -266,3 +267,109 @@ def test_http_requests_to_gemini_blocked(http_client_class, url):
     with http_client_class() as http_client:
         with pytest.raises(AssertionError, match="must not call the Gemini API"):
             http_client.get(url)
+
+
+# --- generate_text(system_instruction=..., temperature=...) ---------------------
+
+SYSTEM_INSTRUCTION = "Answer only from the provided sources."
+
+
+def _generate_content_kwargs(gemini_env):
+    gemini_env.client.models.generate_content.assert_called_once()
+    _, kwargs = gemini_env.client.models.generate_content.call_args
+    return kwargs
+
+
+def test_generate_text_without_options_sends_no_config(gemini_env):
+    gemini_env.client.models.generate_content.return_value = SimpleNamespace(text="Hi")
+
+    result = gemini_service.generate_text("  Hello  ")
+
+    assert result == gemini_service.GeminiResult(text="Hi", model=FAKE_MODEL)
+    # Exactly the pre-3B.1 request: no config key at all.
+    assert _generate_content_kwargs(gemini_env) == {"model": FAKE_MODEL, "contents": "Hello"}
+
+
+@pytest.mark.parametrize("blank", ["", "   \n"])
+def test_generate_text_blank_system_instruction_is_ignored(gemini_env, blank):
+    gemini_env.client.models.generate_content.return_value = SimpleNamespace(text="Hi")
+
+    gemini_service.generate_text("Hello", system_instruction=blank)
+
+    assert "config" not in _generate_content_kwargs(gemini_env)
+
+
+def test_generate_text_with_system_instruction(gemini_env):
+    gemini_env.client.models.generate_content.return_value = SimpleNamespace(text="Hi")
+
+    gemini_service.generate_text("Hello", system_instruction=f"  {SYSTEM_INSTRUCTION}  ")
+
+    config = _generate_content_kwargs(gemini_env)["config"]
+    assert isinstance(config, genai_types.GenerateContentConfig)
+    assert config.system_instruction == SYSTEM_INSTRUCTION
+    assert config.model_dump(exclude_none=True) == {"system_instruction": SYSTEM_INSTRUCTION}
+
+
+@pytest.mark.parametrize("temperature", [0.0, 0.2, 1.0])
+def test_generate_text_with_temperature(gemini_env, temperature):
+    gemini_env.client.models.generate_content.return_value = SimpleNamespace(text="Hi")
+
+    gemini_service.generate_text("Hello", temperature=temperature)
+
+    config = _generate_content_kwargs(gemini_env)["config"]
+    # 0.0 must be sent, not dropped as "falsy".
+    assert config.model_dump(exclude_none=True) == {"temperature": temperature}
+
+
+def test_generate_text_with_system_instruction_and_temperature(gemini_env):
+    gemini_env.client.models.generate_content.return_value = SimpleNamespace(text="  Answer [1]  ")
+
+    result = gemini_service.generate_text(
+        "Question", system_instruction=SYSTEM_INSTRUCTION, temperature=0.2
+    )
+
+    assert result.text == "Answer [1]"
+    kwargs = _generate_content_kwargs(gemini_env)
+    assert kwargs["model"] == FAKE_MODEL
+    assert kwargs["contents"] == "Question"
+    assert kwargs["config"].model_dump(exclude_none=True) == {
+        "system_instruction": SYSTEM_INSTRUCTION,
+        "temperature": 0.2,
+    }
+
+
+def test_generate_text_with_options_keeps_error_handling(gemini_env, caplog):
+    gemini_env.client.models.generate_content.side_effect = httpx2.ReadTimeout("timed out")
+
+    with pytest.raises(gemini_service.GeminiServiceError) as error_info:
+        gemini_service.generate_text(
+            "private question", system_instruction=SYSTEM_INSTRUCTION, temperature=0.2
+        )
+
+    assert error_info.value.status_code == 504
+    # Neither the prompt nor the system instruction is logged.
+    assert "private question" not in caplog.text
+    assert SYSTEM_INSTRUCTION not in caplog.text
+
+
+def test_generate_text_with_options_model_not_found(gemini_env):
+    gemini_env.client.models.generate_content.side_effect = genai_errors.ClientError(
+        404, {"error": {"code": 404, "message": "not found", "status": "NOT_FOUND"}}
+    )
+
+    with pytest.raises(gemini_service.GeminiConfigurationError):
+        gemini_service.generate_text("Hello", system_instruction=SYSTEM_INSTRUCTION)
+
+
+def test_generate_text_with_options_missing_api_key(gemini_env, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+
+    with pytest.raises(gemini_service.GeminiConfigurationError):
+        gemini_service.generate_text("Hello", system_instruction=SYSTEM_INSTRUCTION, temperature=0.2)
+
+    gemini_env.client.models.generate_content.assert_not_called()
+
+
+def test_generate_text_options_are_keyword_only():
+    with pytest.raises(TypeError):
+        gemini_service.generate_text("Hello", SYSTEM_INSTRUCTION)  # type: ignore[misc]
