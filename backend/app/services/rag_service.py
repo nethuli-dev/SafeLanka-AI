@@ -87,9 +87,30 @@ def _source_record(chunk: RetrievedChunk) -> dict:
     }
 
 
+# Characters json.dumps(ensure_ascii=False) leaves raw but many tools and
+# models treat as line breaks; escaping them keeps untrusted text on one line.
+_LINE_BREAK_ESCAPES = {
+    "\u2028": "\\u2028",  # LINE SEPARATOR
+    "\u2029": "\\u2029",  # PARAGRAPH SEPARATOR
+    "\x85": "\\u0085",    # NEXT LINE
+}
+
+
+def _json_dumps(value, **kwargs) -> str:
+    """JSON-encode untrusted data for the prompt.
+
+    ensure_ascii=False keeps Sinhala/Tamil as real characters, not \\u escapes.
+    These characters can only occur inside JSON strings, so replacing them with
+    their \\u escapes keeps the JSON valid and decodes to the original text.
+    """
+    text = json.dumps(value, ensure_ascii=False, **kwargs)
+    for char, escape in _LINE_BREAK_ESCAPES.items():
+        text = text.replace(char, escape)
+    return text
+
+
 def _serialize_sources(records: list[dict]) -> str:
-    # ensure_ascii=False keeps Sinhala/Tamil as real characters, not \u escapes.
-    return json.dumps(records, ensure_ascii=False, indent=2)
+    return _json_dumps(records, indent=2)
 
 
 def build_rag_context(
@@ -146,7 +167,7 @@ def build_rag_prompt(question: str, context: str) -> str:
         f"with exactly {NOT_FOUND_SENTINEL}.\n"
         "\n"
         "QUESTION (JSON string):\n"
-        f"{json.dumps(cleaned_question, ensure_ascii=False)}\n"
+        f"{_json_dumps(cleaned_question)}\n"
         "\n"
         "EVIDENCE (JSON array of sources):\n"
         f"{context}\n"
@@ -180,8 +201,15 @@ def prepare_rag_request(
 
 
 def is_not_found_answer(answer: str) -> bool:
-    """True if Gemini replied with the insufficient-evidence sentinel.
+    """True if Gemini replied with only the insufficient-evidence sentinel.
 
-    Tolerates surrounding whitespace, backticks and a trailing period.
+    Tolerates surrounding whitespace, Markdown backticks or bold (``**``) and a
+    trailing period, in any nesting order (e.g. ``**NOT_FOUND**.``). Any other
+    text, such as a sentence that mentions NOT_FOUND, is not a match.
     """
-    return (answer or "").strip().strip("`").strip().rstrip(".") == NOT_FOUND_SENTINEL
+    text = (answer or "").strip()
+    previous = None
+    while text != previous:
+        previous = text
+        text = text.strip().strip("`*").rstrip(".")
+    return text == NOT_FOUND_SENTINEL
