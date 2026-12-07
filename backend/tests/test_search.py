@@ -9,6 +9,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from app.api import search as search_api
 from app.main import app
 from app.services import embedding_service, vector_service
+from app.services.retrieval_service import KNOWLEDGE_BASE_UNAVAILABLE
 
 
 client = TestClient(app)
@@ -183,7 +184,7 @@ def test_search_no_matching_results(monkeypatch):
 SEARCH_URL = "/api/search"
 QUERY = "What should I do during a flood warning?"
 FAKE_EMBEDDING = [0.123456] * 384
-GENERIC_500 = "An unexpected error occurred while searching the knowledge base."
+UNAVAILABLE_503 = {"detail": KNOWLEDGE_BASE_UNAVAILABLE}  # same as /api/ask
 RESPONSE_KEYS = {"query", "top_k", "total_results", "results", "message"}
 RESULT_KEYS = {"text", "filename", "page_number", "document_id", "chunk_id", "score"}
 
@@ -340,13 +341,13 @@ def test_search_top_k_false_rejected(mock_embedding):
     mock_embedding.assert_not_called()
 
 
-def test_search_top_k_true_currently_treated_as_one(mock_embedding, mock_qdrant):
-    # Current (defective) behaviour; see test_defect_top_k_true_should_be_rejected.
+def test_search_top_k_true_rejected(mock_embedding):
+    # Same rule as /api/ask: Pydantic would otherwise turn true into 1.
     response = search({"query": QUERY, "top_k": True})
 
-    assert response.status_code == 200
-    assert response.json()["top_k"] == 1
-    assert mock_qdrant.query_points.call_args.kwargs["limit"] == 1
+    assert response.status_code == 422
+    assert "boolean" in response.text
+    mock_embedding.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -359,90 +360,68 @@ def test_search_invalid_queries_rejected(mock_embedding, payload):
     mock_embedding.assert_not_called()
 
 
-def test_search_very_long_query_currently_accepted(mock_embedding, mock_qdrant):
-    # Current behaviour: no length limit. See test_defect_very_long_query_should_be_rejected.
-    long_query = "flood " * 20_000  # about 120,000 characters
-
-    response = search({"query": long_query})
-
-    assert response.status_code == 200
-    mock_embedding.assert_called_once_with(long_query.strip())
-
-
-# --- Confirmed behaviour: service failures (current status codes) -------------
-
-@pytest.mark.parametrize("failing_call", ["collection_exists", "query_points"])
-def test_search_qdrant_unavailable_returns_generic_500(mock_embedding, mock_qdrant, failing_call):
-    getattr(mock_qdrant, failing_call).side_effect = qdrant_unavailable_error()
-
-    response = search({"query": QUERY})
-
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
-    assert "qdrant-secret" not in response.text
-    assert "Connection refused" not in response.text
-
-
-def test_search_embedding_failure_returns_generic_500(mock_embedding, mock_qdrant):
-    mock_embedding.side_effect = RuntimeError(f"Model failed while encoding '{QUERY}'")
-
-    response = search({"query": QUERY})
-
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
-    assert "Model failed" not in response.text
-    mock_qdrant.query_points.assert_not_called()
-
-
-# --- Defects revealed (strict xfail: they fail loudly once fixed) -------------
-# Each test asserts the desired behaviour. Remove the marker when fixing.
-
-@pytest.mark.xfail(strict=True, reason="Defect: top_k=true is coerced to 1 instead of rejected (/api/ask rejects booleans)")
-def test_defect_top_k_true_should_be_rejected(mock_embedding, mock_qdrant):
-    assert search({"query": QUERY, "top_k": True}).status_code == 422
-    mock_embedding.assert_not_called()
-
-
-@pytest.mark.xfail(strict=True, reason="Defect: no query length limit (/api/ask limits questions to 1000 characters)")
-def test_defect_very_long_query_should_be_rejected(mock_embedding, mock_qdrant):
-    response = search({"query": "flood " * 20_000})
+@pytest.mark.parametrize("length", [1001, 120_000])
+def test_search_query_longer_than_1000_characters_rejected(mock_embedding, length):
+    # Same limit as /api/ask questions.
+    response = search({"query": "f" * length})
 
     assert response.status_code == 422
     mock_embedding.assert_not_called()
 
 
-@pytest.mark.xfail(strict=True, reason="Defect: Qdrant outage returns 500; /api/ask returns 503")
-def test_defect_qdrant_unavailable_should_return_503(mock_embedding, mock_qdrant):
-    mock_qdrant.query_points.side_effect = qdrant_unavailable_error()
+def test_search_query_of_1000_characters_accepted(mock_embedding, mock_qdrant):
+    query = "f" * 1000
 
-    assert search({"query": QUERY}).status_code == 503
+    response = search({"query": query})
 
-
-@pytest.mark.xfail(strict=True, reason="Defect: embedding failure returns 500; /api/ask returns 503")
-def test_defect_embedding_failure_should_return_503(mock_embedding, mock_qdrant):
-    mock_embedding.side_effect = RuntimeError("model unavailable")
-
-    assert search({"query": QUERY}).status_code == 503
+    assert response.status_code == 200
+    mock_embedding.assert_called_once_with(query)
 
 
-@pytest.mark.xfail(strict=True, reason="Defect: raw exception text (incl. Qdrant URL credentials) is printed")
-def test_defect_raw_qdrant_error_should_not_be_printed(mock_embedding, mock_qdrant, capsys):
+# --- Service failures: same 503 as /api/ask ----------------------------------
+
+@pytest.mark.parametrize("failing_call", ["collection_exists", "query_points"])
+def test_search_qdrant_unavailable_returns_503(mock_embedding, mock_qdrant, failing_call):
+    getattr(mock_qdrant, failing_call).side_effect = qdrant_unavailable_error()
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 503
+    assert response.json() == UNAVAILABLE_503
+    assert "qdrant-secret" not in response.text
+    assert "Connection refused" not in response.text
+
+
+def test_search_embedding_failure_returns_503(mock_embedding, mock_qdrant):
+    mock_embedding.side_effect = RuntimeError(f"Model failed while encoding '{QUERY}'")
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 503
+    assert response.json() == UNAVAILABLE_503
+    assert "Model failed" not in response.text
+    mock_qdrant.query_points.assert_not_called()
+
+
+def test_qdrant_error_is_logged_by_type_without_details(mock_embedding, mock_qdrant, capsys, caplog):
     mock_qdrant.query_points.side_effect = qdrant_unavailable_error()
 
     search({"query": QUERY})
 
     output = capsys.readouterr()
-    assert "qdrant-secret" not in output.out + output.err
+    assert "vector_search: ResponseHandlingException" in caplog.text
+    for secret in ("qdrant-secret", "qdrant-user", "Connection refused", QUERY):
+        assert secret not in output.out + output.err + caplog.text
 
 
-@pytest.mark.xfail(strict=True, reason="Defect: raw embedding error text, which can contain the user's query, is printed")
-def test_defect_embedding_error_should_not_print_query(mock_embedding, mock_qdrant, capsys):
+def test_embedding_error_is_logged_without_the_query(mock_embedding, mock_qdrant, capsys, caplog):
     mock_embedding.side_effect = RuntimeError(f"Model failed while encoding '{QUERY}'")
 
     search({"query": QUERY})
 
     output = capsys.readouterr()
-    assert QUERY not in output.out + output.err
+    assert "embedding: RuntimeError" in caplog.text
+    assert QUERY not in output.out + output.err + caplog.text
 
 
 # --- Additional coverage: top_k, unexpected Qdrant data, other exceptions -----
@@ -500,13 +479,14 @@ def test_search_sinhala_and_tamil_queries(mock_embedding, mock_qdrant):
     ],
     ids=["no-points-attribute", "points-none", "score-none", "score-not-numeric", "payload-not-dict"],
 )
-def test_search_malformed_qdrant_result_returns_generic_500(mock_embedding, mock_qdrant, query_response):
+def test_search_malformed_qdrant_result_returns_503(mock_embedding, mock_qdrant, query_response):
+    # Like /api/ask: any failure inside the vector search is "unavailable".
     mock_qdrant.query_points.return_value = query_response
 
     response = search({"query": QUERY})
 
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
+    assert response.status_code == 503
+    assert response.json() == UNAVAILABLE_503
 
 
 def test_search_payload_values_are_returned_without_type_checks(mock_embedding, mock_qdrant):
@@ -542,13 +522,13 @@ def test_search_payload_values_are_returned_without_type_checks(mock_embedding, 
     ],
     ids=["timeout", "qdrant-500", "qdrant-400-dimension", "qdrant-404-collection-deleted"],
 )
-def test_search_other_qdrant_errors_return_generic_500(mock_embedding, mock_qdrant, error, leaked_text):
+def test_search_other_qdrant_errors_return_503(mock_embedding, mock_qdrant, error, leaked_text):
     mock_qdrant.query_points.side_effect = error
 
     response = search({"query": QUERY})
 
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
+    assert response.status_code == 503
+    assert response.json() == UNAVAILABLE_503
     assert leaked_text not in response.text
 
 
@@ -562,8 +542,8 @@ def test_search_model_load_failure_through_real_embedding_service(mock_qdrant, m
 
     response = search({"query": QUERY})
 
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
+    assert response.status_code == 503
+    assert response.json() == UNAVAILABLE_503
     assert "huggingface" not in response.text
     mock_qdrant.collection_exists.assert_not_called()
     mock_qdrant.query_points.assert_not_called()
@@ -577,3 +557,18 @@ def test_search_error_responses_have_only_detail(mock_embedding, mock_qdrant):
     assert set(response.json()) == {"detail"}
     assert QUERY not in response.text
     assert "0.123456" not in response.text
+
+
+def test_unexpected_search_error_returns_json_500_and_logs_type_only(mock_embedding, monkeypatch, caplog):
+    # A bug outside the embedding/Qdrant calls (here: a malformed service result).
+    monkeypatch.setattr(
+        search_api, "search_similar_chunks",
+        MagicMock(return_value={"collection_exists": True}),  # no "results" key
+    )
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "An unexpected error occurred while searching the knowledge base."}
+    assert "Semantic search failed: KeyError" in caplog.text
+    assert QUERY not in caplog.text

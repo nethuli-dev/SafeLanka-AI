@@ -1,19 +1,26 @@
+import logging
+
 from fastapi import APIRouter, HTTPException
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.knowledge_base import call_knowledge_base
 from app.services.embedding_service import generate_query_embedding
 from app.services.vector_service import search_similar_chunks
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api",
     tags=["Search"]
 )
 
+UNEXPECTED_SEARCH_ERROR = "An unexpected error occurred while searching the knowledge base."
+
 
 class SearchRequest(BaseModel):
-    query: str
+    # Same limits and checks as /api/ask.
+    query: str = Field(max_length=1000)
     top_k: int = Field(default=5, ge=1, le=10)
 
     @field_validator("query")
@@ -24,53 +31,57 @@ class SearchRequest(BaseModel):
             raise ValueError("Search query must not be empty.")
         return cleaned
 
+    @field_validator("top_k", mode="before")
+    @classmethod
+    def reject_booleans(cls, value):
+        # Pydantic would otherwise turn true/false into 1/0.
+        if isinstance(value, bool):
+            raise ValueError("Must be a number, not a boolean.")
+        return value
+
 
 @router.post("/search")
 async def search_knowledge(request: SearchRequest):
+    query_embedding = await call_knowledge_base(
+        logger, "Semantic search", "embedding", generate_query_embedding, request.query
+    )
+    search_outcome = await call_knowledge_base(
+        logger, "Semantic search", "vector_search", search_similar_chunks, query_embedding, request.top_k
+    )
+
     try:
-        query_embedding = await run_in_threadpool(
-            generate_query_embedding,
-            request.query
-        )
+        return _search_response(request, search_outcome)
+    except Exception as error:
+        # Type only: the message could contain the query or document text.
+        logger.error("Semantic search failed: %s", type(error).__name__)
+        raise HTTPException(status_code=500, detail=UNEXPECTED_SEARCH_ERROR) from error
 
-        search_outcome = await run_in_threadpool(
-            search_similar_chunks,
-            query_embedding,
-            request.top_k
-        )
 
-        if not search_outcome["collection_exists"]:
-            return {
-                "query": request.query,
-                "top_k": request.top_k,
-                "total_results": 0,
-                "results": [],
-                "message": "No knowledge collection found. Upload a PDF document first."
-            }
-
-        results = search_outcome["results"]
-
-        if not results:
-            return {
-                "query": request.query,
-                "top_k": request.top_k,
-                "total_results": 0,
-                "results": [],
-                "message": "No matching results found."
-            }
-
+def _search_response(request: SearchRequest, search_outcome: dict) -> dict:
+    if not search_outcome["collection_exists"]:
         return {
             "query": request.query,
             "top_k": request.top_k,
-            "total_results": len(results),
-            "results": results,
-            "message": "Search completed successfully."
+            "total_results": 0,
+            "results": [],
+            "message": "No knowledge collection found. Upload a PDF document first."
         }
 
-    except Exception as error:
-        print(f"Semantic search error: {error}")
+    results = search_outcome["results"]
 
-        raise HTTPException(
-            status_code=500,
-            detail="An unexpected error occurred while searching the knowledge base."
-        ) from error
+    if not results:
+        return {
+            "query": request.query,
+            "top_k": request.top_k,
+            "total_results": 0,
+            "results": [],
+            "message": "No matching results found."
+        }
+
+    return {
+        "query": request.query,
+        "top_k": request.top_k,
+        "total_results": len(results),
+        "results": results,
+        "message": "Search completed successfully."
+    }

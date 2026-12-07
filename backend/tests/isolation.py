@@ -22,6 +22,7 @@ TEST_ENVIRONMENT = {
     "GEMINI_MODEL": "",
     "QDRANT_URL": TEST_QDRANT_URL,
     "HF_HUB_OFFLINE": "1",  # read by huggingface_hub at import time
+    "CORS_ORIGINS": "",     # empty = the documented local development defaults
 }
 
 

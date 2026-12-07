@@ -11,7 +11,10 @@ def extract_pdf_pages(pdf_bytes: bytes) -> dict:
 
     try:
         with pymupdf.open(stream=pdf_bytes, filetype="pdf") as pdf_document:
-            if pdf_document.is_encrypted:
+            # is_encrypted is False for a PDF that opens without a password but
+            # is still encrypted (owner/permissions password only); the
+            # "encryption" metadata is set for every encrypted PDF.
+            if pdf_document.is_encrypted or (pdf_document.metadata or {}).get("encryption"):
                 raise ValueError("Password-protected PDFs are not supported.")
 
             page_count = len(pdf_document)

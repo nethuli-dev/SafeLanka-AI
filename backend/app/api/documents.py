@@ -1,11 +1,13 @@
-
 import hashlib
+import logging
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
 
+from app.api.knowledge_base import call_knowledge_base
 from app.services.pdf_service import extract_pdf_pages
 from app.services.text_cleaner import clean_text
 from app.services.chunking_service import create_chunks
@@ -16,6 +18,8 @@ from app.services.vector_service import (
 )
 
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(
     prefix="/api/documents",
     tags=["Documents"]
@@ -23,8 +27,22 @@ router = APIRouter(
 
 MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB
 
+UNEXPECTED_UPLOAD_ERROR = "An unexpected error occurred while processing or storing the PDF."
 
-@router.post("/upload")
+
+class DocumentUploadResponse(BaseModel):
+    """Summary of a stored document (chunk text stays in the knowledge base)."""
+
+    message: str
+    document_id: str
+    filename: str
+    file_hash: str  # SHA-256 of the uploaded file, used for duplicate detection
+    total_pages: int
+    total_chunks: int
+    stored_vectors: int
+
+
+@router.post("/upload", response_model=DocumentUploadResponse)
 async def upload_document(file: UploadFile = File(...)):
 
     # Sanitize and validate the filename.
@@ -63,17 +81,24 @@ async def upload_document(file: UploadFile = File(...)):
         # Hash the PDF bytes before parsing or generating embeddings.
         file_hash = hashlib.sha256(pdf_bytes).hexdigest()
 
-        if await run_in_threadpool(document_hash_exists, file_hash):
+        if await call_knowledge_base(
+            logger, "Document upload", "duplicate_check", document_hash_exists, file_hash
+        ):
             raise HTTPException(
                 status_code=409,
                 detail="Duplicate document: this PDF has already been uploaded."
             )
 
-        # Extract PDF text without blocking the event loop.
-        extracted_document = await run_in_threadpool(
-            extract_pdf_pages,
-            pdf_bytes
-        )
+        # Extract PDF text without blocking the event loop. The PDF reader's
+        # ValueError messages are written for users (encrypted, too many pages,
+        # unreadable), so they are returned as they are.
+        try:
+            extracted_document = await run_in_threadpool(
+                extract_pdf_pages,
+                pdf_bytes
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
         pages = extracted_document["pages"]
 
@@ -116,13 +141,26 @@ async def upload_document(file: UploadFile = File(...)):
         ]
 
         # Convert document chunks into numerical vectors.
-        embeddings = await run_in_threadpool(
+        embeddings = await call_knowledge_base(
+            logger,
+            "Document upload",
+            "embedding",
             generate_document_embeddings,
             chunk_texts
         )
 
+        if len(embeddings) != len(chunks):
+            logger.error(
+                "Document upload failed: %d embeddings for %d chunks",
+                len(embeddings), len(chunks),
+            )
+            raise HTTPException(status_code=500, detail=UNEXPECTED_UPLOAD_ERROR)
+
         # Save vectors and their metadata in Qdrant.
-        stored_count = await run_in_threadpool(
+        stored_count = await call_knowledge_base(
+            logger,
+            "Document upload",
+            "vector_storage",
             store_document_chunks,
             document_id,
             safe_filename,
@@ -137,37 +175,23 @@ async def upload_document(file: UploadFile = File(...)):
                 detail="Not all document chunks were stored successfully."
             )
 
-        return {
-            "message": "PDF processed and stored successfully.",
-            "document_id": document_id,
-            "filename": safe_filename,
-            "file_hash": file_hash,
-            "total_pages": extracted_document["page_count"],
-            "total_chunks": len(chunks),
-            "stored_vectors": stored_count,
-            "chunks": chunks
-        }
+        return DocumentUploadResponse(
+            message="PDF processed and stored successfully.",
+            document_id=document_id,
+            filename=safe_filename,
+            file_hash=file_hash,
+            total_pages=extracted_document["page_count"],
+            total_chunks=len(chunks),
+            stored_vectors=stored_count,
+        )
 
     except HTTPException:
         raise
 
-    except ValueError as error:
-        raise HTTPException(
-            status_code=422,
-            detail=str(error)
-        ) from error
-
     except Exception as error:
-        # Log the actual error on the server for debugging.
-        print(f"Document processing error: {error}")
-
-        raise HTTPException(
-            status_code=500,
-            detail=(
-                "An unexpected error occurred while processing "
-                "or storing the PDF."
-            )
-        ) from error
+        # Type only: the message could contain document text or connection details.
+        logger.error("Document upload failed: %s", type(error).__name__)
+        raise HTTPException(status_code=500, detail=UNEXPECTED_UPLOAD_ERROR) from error
 
     finally:
         await file.close()

@@ -4,15 +4,22 @@
 they must answer without Qdrant, the embedding model or Gemini.
 """
 
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from app.core import config
 from app.main import app
 from app.services import qa_service, vector_service
 from app.services.retrieval_service import RetrievalError
+from tests import isolation
 
 
 client = TestClient(app)
@@ -366,12 +373,11 @@ def test_openapi_exposes_no_secrets_or_environment_values(monkeypatch):
 # Each test asserts the desired documentation. Remove the marker when fixing.
 
 @pytest.mark.xfail(strict=True, reason=(
-    "Documentation defect: /api/documents/upload and /api/search define no response "
-    "model, so their 200 response schema in OpenAPI is empty ({})"
+    "Documentation defect: /api/search defines no response model, so its 200 "
+    "response schema in OpenAPI is empty ({})"
 ))
-@pytest.mark.parametrize("path", ["/api/documents/upload", "/api/search"])
-def test_defect_success_response_schema_should_be_documented(path):
-    schema = operation(path)["responses"]["200"]["content"]["application/json"]["schema"]
+def test_defect_search_success_response_schema_should_be_documented():
+    schema = operation("/api/search")["responses"]["200"]["content"]["application/json"]["schema"]
 
     assert schema != {}
 
@@ -434,3 +440,101 @@ def test_defect_upload_application_422_shape_should_be_documented(monkeypatch):
         f"documented 422 detail allows {sorted(_schema_types(detail_schema))}, "
         "but invalid-PDF errors return a string"
     )
+
+
+# --- Upload response schema ----------------------------------------------------
+
+def test_upload_success_response_schema_is_documented():
+    schema = operation("/api/documents/upload")["responses"]["200"]["content"]["application/json"]["schema"]
+    model = openapi()["components"]["schemas"]["DocumentUploadResponse"]
+
+    assert schema == {"$ref": "#/components/schemas/DocumentUploadResponse"}
+    assert set(model["properties"]) == {
+        "message", "document_id", "filename", "file_hash", "total_pages", "total_chunks", "stored_vectors",
+    }
+    assert set(model["required"]) == set(model["properties"])
+    assert "chunks" not in model["properties"]
+
+
+# --- CORS configuration (CORS_ORIGINS) -----------------------------------------
+
+def test_app_uses_the_configured_cors_origins():
+    cors = next(m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware")
+
+    # The test environment leaves CORS_ORIGINS blank, so the defaults apply.
+    assert cors.kwargs["allow_origins"] == config.get_cors_origins() == ALLOWED_ORIGINS
+    assert cors.kwargs["allow_credentials"] is True
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", " , ,"])
+def test_cors_origins_default_to_local_development(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    else:
+        monkeypatch.setenv("CORS_ORIGINS", value)
+
+    assert config.get_cors_origins() == ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
+def test_cors_origins_support_multiple_values(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        " https://safelanka.example , https://www.safelanka.example/,http://localhost:5173,"
+        "https://safelanka.example",
+    )
+
+    # Trimmed, trailing slash removed (browsers send origins without one), deduplicated.
+    assert config.get_cors_origins() == [
+        "https://safelanka.example", "https://www.safelanka.example", "http://localhost:5173",
+    ]
+
+
+@pytest.mark.parametrize("value", ["*", "https://safelanka.example,*"])
+def test_cors_wildcard_is_rejected(monkeypatch, value):
+    # Credentials are allowed, so a wildcard would let any site call the API.
+    monkeypatch.setenv("CORS_ORIGINS", value)
+
+    with pytest.raises(ValueError, match="explicit origins"):
+        config.get_cors_origins()
+
+
+# Starts the app in a fresh interpreter (CORS is configured at import time),
+# with the same protections as conftest.py, and sends preflight requests.
+_CORS_PROBE = """
+import json
+from tests import isolation
+isolation.install_network_guard()
+from qdrant_client.qdrant_remote import QdrantRemote
+QdrantRemote._check_compatibility = staticmethod(isolation.no_qdrant_compatibility_check)
+from fastapi.testclient import TestClient
+from app.main import app
+client = TestClient(app)
+results = {}
+for origin in ("https://safelanka.example", "https://admin.safelanka.example", "http://localhost:5173"):
+    response = client.options("/api/ask", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+    results[origin] = [response.status_code, response.headers.get("access-control-allow-origin")]
+print(json.dumps(results))
+"""
+
+
+def test_custom_cors_origins_are_applied_by_the_app():
+    environment = {
+        **os.environ,
+        **isolation.TEST_ENVIRONMENT,
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "CORS_ORIGINS": "https://safelanka.example, https://admin.safelanka.example/",
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-c", _CORS_PROBE], cwd=Path(__file__).resolve().parents[1],
+        env=environment, capture_output=True, text=True, timeout=120,
+    )
+
+    assert result.returncode == 0, result.stderr[-2000:]
+    preflights = json.loads(result.stdout.strip().splitlines()[-1])
+    assert preflights == {
+        "https://safelanka.example": [200, "https://safelanka.example"],
+        "https://admin.safelanka.example": [200, "https://admin.safelanka.example"],
+        # Custom origins replace the development defaults.
+        "http://localhost:5173": [400, None],
+    }

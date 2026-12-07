@@ -10,6 +10,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException
 from app.api import documents as documents_api
 from app.main import app
 from app.services import vector_service
+from app.services.retrieval_service import KNOWLEDGE_BASE_UNAVAILABLE
 
 
 client = TestClient(app)
@@ -198,17 +199,21 @@ def test_upload_password_protected_pdf_returns_422(mock_qdrant, mock_embed):
     assert_nothing_stored(mock_qdrant, mock_embed)
 
 
-def test_upload_owner_password_only_pdf_is_processed(mock_qdrant, mock_embed):
-    # Documents current behaviour: a PDF with permissions (owner) password but
-    # no open (user) password can be read without a password, so it is accepted.
+def test_upload_owner_password_only_pdf_returns_422(mock_qdrant, mock_embed):
+    # Encrypted (permissions/owner password) but openable without a password.
+    # Requirement: every encrypted PDF is rejected.
     restricted = create_pdf(
         encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="", owner_pw="owner-pw"
     )
+    with pymupdf.open(stream=restricted, filetype="pdf") as doc:
+        assert doc.metadata["encryption"]  # the fixture really is encrypted
+        assert not doc.is_encrypted        # ...which is_encrypted alone misses
 
     response = upload("restricted.pdf", restricted)
 
-    assert response.status_code == 200
-    mock_qdrant.upsert.assert_called_once()
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Password-protected PDFs are not supported."}
+    assert_nothing_stored(mock_qdrant, mock_embed)
 
 
 def test_upload_more_than_300_pages_returns_422(mock_qdrant, mock_embed):
@@ -268,40 +273,90 @@ def test_upload_pdf_without_text_returns_422(mock_qdrant, mock_embed, pdf_bytes)
     assert_nothing_stored(mock_qdrant, mock_embed)
 
 
-# --- Confirmed behaviour: Qdrant failures (current status codes) --------------
+# --- Service failures: same 503 as /api/ask ----------------------------------
 
-def test_qdrant_unavailable_during_duplicate_check_returns_generic_500(mock_qdrant, mock_embed):
+def test_qdrant_unavailable_during_duplicate_check_returns_503(mock_qdrant, mock_embed):
     mock_qdrant.collection_exists.side_effect = qdrant_unavailable_error()
 
     response = upload("guide.pdf", create_pdf())
 
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
+    assert response.status_code == 503
+    assert response.json() == {"detail": KNOWLEDGE_BASE_UNAVAILABLE}
     assert "qdrant-secret" not in response.text
     assert_nothing_stored(mock_qdrant, mock_embed)
 
 
-def test_qdrant_unavailable_during_scroll_returns_generic_500(mock_qdrant, mock_embed):
+def test_qdrant_unavailable_during_scroll_returns_503(mock_qdrant, mock_embed):
     mock_qdrant.collection_exists.return_value = True
     mock_qdrant.scroll.side_effect = qdrant_unavailable_error()
 
     response = upload("guide.pdf", create_pdf())
 
-    assert response.status_code == 500
-    assert response.json() == {"detail": GENERIC_500}
+    assert response.status_code == 503
+    assert response.json() == {"detail": KNOWLEDGE_BASE_UNAVAILABLE}
     assert_nothing_stored(mock_qdrant, mock_embed)
 
 
-def test_qdrant_unavailable_during_storage_returns_generic_500(mock_qdrant, mock_embed):
+def test_qdrant_unavailable_during_storage_returns_503(mock_qdrant, mock_embed):
     mock_qdrant.upsert.side_effect = qdrant_unavailable_error()
+
+    response = upload("guide.pdf", create_pdf())
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": KNOWLEDGE_BASE_UNAVAILABLE}
+    assert "qdrant-secret" not in response.text
+    mock_embed.assert_called_once()  # failure happened at the storage step
+    mock_qdrant.upsert.assert_called_once()
+
+
+def test_embedding_failure_returns_503(mock_qdrant, monkeypatch):
+    monkeypatch.setattr(
+        documents_api, "generate_document_embeddings",
+        MagicMock(side_effect=RuntimeError("Model failed on: Unique flood guidance text")),
+    )
+
+    response = upload("guide.pdf", create_pdf(text="Unique flood guidance text"))
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": KNOWLEDGE_BASE_UNAVAILABLE}
+    mock_qdrant.upsert.assert_not_called()
+
+
+def test_service_errors_are_logged_without_details(mock_qdrant, mock_embed, capsys, caplog):
+    mock_qdrant.upsert.side_effect = qdrant_unavailable_error()
+
+    upload("guide.pdf", create_pdf(text="Unique flood guidance text"))
+
+    output = capsys.readouterr()
+    logged = output.out + output.err + caplog.text
+    assert "ResponseHandlingException" in caplog.text  # the error type is logged
+    for secret in ("qdrant-secret", "qdrant-user", "Unique flood guidance text", "guide.pdf"):
+        assert secret not in logged
+
+
+def test_unexpected_error_returns_generic_500_and_logs_type_only(mock_qdrant, mock_embed, monkeypatch, caplog):
+    monkeypatch.setattr(
+        documents_api, "create_chunks",
+        MagicMock(side_effect=KeyError("internal detail with Unique flood guidance text")),
+    )
+
+    response = upload("guide.pdf", create_pdf(text="Unique flood guidance text"))
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": GENERIC_500}
+    assert "KeyError" in caplog.text
+    assert "Unique flood guidance text" not in caplog.text + response.text
+
+
+def test_embedding_count_mismatch_returns_generic_500(mock_qdrant, monkeypatch):
+    monkeypatch.setattr(documents_api, "generate_document_embeddings", MagicMock(return_value=[]))
 
     response = upload("guide.pdf", create_pdf())
 
     assert response.status_code == 500
     assert response.json() == {"detail": GENERIC_500}
-    assert "qdrant-secret" not in response.text
-    mock_embed.assert_called_once()  # failure happened at the storage step
-    mock_qdrant.upsert.assert_called_once()
+    assert "embedding" not in response.text.lower()
+    mock_qdrant.upsert.assert_not_called()
 
 
 def test_stored_vector_count_mismatch_returns_500(mock_qdrant, mock_embed, monkeypatch):
@@ -375,53 +430,36 @@ def test_upload_without_file_field_returns_422():
     assert error["type"] == "missing" and error["loc"] == ["body", "file"]
 
 
-# --- Defects revealed (strict xfail: they fail loudly once fixed) -------------
-# Each test asserts the desired behaviour. Remove the marker when fixing.
+# --- Upload response -----------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="Defect: Qdrant outage during duplicate check returns 500, /api/ask returns 503")
-def test_defect_qdrant_unavailable_during_duplicate_check_should_return_503(mock_qdrant, mock_embed):
-    mock_qdrant.collection_exists.side_effect = qdrant_unavailable_error()
-
-    assert upload("guide.pdf", create_pdf()).status_code == 503
+UPLOAD_RESPONSE_KEYS = {
+    "message", "document_id", "filename", "file_hash", "total_pages", "total_chunks", "stored_vectors",
+}
 
 
-@pytest.mark.xfail(strict=True, reason="Defect: Qdrant outage during storage returns 500, /api/ask returns 503")
-def test_defect_qdrant_unavailable_during_storage_should_return_503(mock_qdrant, mock_embed):
-    mock_qdrant.upsert.side_effect = qdrant_unavailable_error()
-
-    assert upload("guide.pdf", create_pdf()).status_code == 503
-
-
-@pytest.mark.xfail(strict=True, reason="Defect: raw exception text (incl. Qdrant URL credentials) is printed")
-def test_defect_raw_qdrant_error_should_not_be_printed(mock_qdrant, mock_embed, capsys):
-    mock_qdrant.upsert.side_effect = qdrant_unavailable_error()
-
-    upload("guide.pdf", create_pdf())
-
-    output = capsys.readouterr()
-    assert "qdrant-secret" not in output.out + output.err
-
-
-@pytest.mark.xfail(strict=True, reason="Defect: internal chunk/embedding mismatch ValueError is returned as 422 with its message")
-def test_defect_embedding_count_mismatch_should_be_server_error(mock_qdrant, monkeypatch):
-    monkeypatch.setattr(documents_api, "generate_document_embeddings", MagicMock(return_value=[]))
-
-    response = upload("guide.pdf", create_pdf())
-
-    assert response.status_code == 500
-    assert "embedding" not in response.text.lower()
-
-
-@pytest.mark.xfail(strict=True, reason="Defect: success response includes every chunk's full text")
-def test_defect_success_response_should_not_include_chunk_text(mock_qdrant, mock_embed):
+def test_success_response_is_a_summary_without_chunk_text(mock_qdrant, mock_embed):
     text = "Unique chunk text that should stay in the knowledge base."
+    pdf_bytes = create_pdf(text=text, pages=2)
 
-    response = upload("guide.pdf", create_pdf(text=text))
+    response = upload("guide.pdf", pdf_bytes)
 
     assert response.status_code == 200
-    assert "chunks" not in response.json()
+    data = response.json()
+    assert set(data) == UPLOAD_RESPONSE_KEYS
+    assert "chunks" not in data
     assert text not in response.text
+    assert data["message"] == "PDF processed and stored successfully."
+    assert data["filename"] == "guide.pdf"
+    assert data["file_hash"] == hashlib.sha256(pdf_bytes).hexdigest()
+    assert data["total_pages"] == 2
+    assert data["total_chunks"] == data["stored_vectors"] == 2
+    # The chunk text is still stored in Qdrant.
+    stored_texts = [point.payload["text"] for point in mock_qdrant.upsert.call_args.kwargs["points"]]
+    assert stored_texts == [text, text]
 
+
+# --- Defects revealed (strict xfail: they fail loudly once fixed) -------------
+# Each test asserts the desired behaviour. Remove the marker when fixing.
 
 @pytest.mark.xfail(strict=True, reason="Defect: 422 for an empty filename echoes the whole uploaded file back")
 def test_defect_empty_filename_error_should_not_echo_file_content():
@@ -431,20 +469,3 @@ def test_defect_empty_filename_error_should_not_echo_file_content():
 
     assert response.status_code == 422
     assert "%PDF-" not in response.text
-
-
-@pytest.mark.xfail(strict=True, reason="Defect: encrypted PDF with only an owner password is accepted (200)")
-def test_defect_owner_password_only_pdf_should_be_rejected(mock_qdrant, mock_embed):
-    # Encrypted (permissions/owner password) but openable without a password.
-    # Requirement: every encrypted PDF is rejected.
-    restricted = create_pdf(
-        encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="", owner_pw="owner-pw"
-    )
-    with pymupdf.open(stream=restricted, filetype="pdf") as doc:
-        assert doc.metadata["encryption"]  # the fixture really is encrypted
-
-    response = upload("restricted.pdf", restricted)
-
-    assert response.status_code == 422
-    assert response.json() == {"detail": "Password-protected PDFs are not supported."}
-    assert_nothing_stored(mock_qdrant, mock_embed)

@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 
 RetrievalStatus = Literal["collection_missing", "no_results", "ok"]
 
+# Safe for API clients; shared by every endpoint that needs embeddings or Qdrant.
+KNOWLEDGE_BASE_UNAVAILABLE = "The knowledge base is temporarily unavailable."
+
 
 class RetrievalError(Exception):
     """Embedding or Qdrant search failed. Messages are safe to show to API clients.
@@ -91,17 +94,13 @@ def retrieve_chunks(
     except Exception as error:
         # Log the type only: the message could contain the user's question.
         logger.error("Query embedding failed: %s", type(error).__name__)
-        raise RetrievalError(
-            "The knowledge base is temporarily unavailable.", stage="embedding"
-        ) from error
+        raise RetrievalError(KNOWLEDGE_BASE_UNAVAILABLE, stage="embedding") from error
 
     try:
         search_outcome = search_similar_chunks(query_embedding, top_k)
     except Exception as error:
         logger.error("Qdrant search failed: %s", type(error).__name__)
-        raise RetrievalError(
-            "The knowledge base is temporarily unavailable.", stage="vector_search"
-        ) from error
+        raise RetrievalError(KNOWLEDGE_BASE_UNAVAILABLE, stage="vector_search") from error
 
     if not search_outcome["collection_exists"]:
         return RetrievalResult(
