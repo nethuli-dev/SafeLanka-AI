@@ -39,14 +39,27 @@ export const TIMEOUT_ERROR_MESSAGE = 'The server took too long to respond. Pleas
 export const CANCELLED_ERROR_MESSAGE = 'The request was cancelled.'
 export const VALIDATION_ERROR_MESSAGE = 'Please check your input and try again.'
 export const UNEXPECTED_ERROR_MESSAGE = 'Something went wrong. Please try again.'
+/** HTTP 503 from /api/ask: the AI service (Gemini) or the knowledge base behind it is unavailable. */
 export const SERVICE_UNAVAILABLE_MESSAGE = 'The AI service is temporarily unavailable. Please try again later.'
+/** HTTP 503 from /api/search and /api/documents/upload: embedding model or Qdrant unavailable. */
+export const KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE = 'The knowledge base is temporarily unavailable. Please try again later.'
 
-/** Messages for statuses whose server text is not meant for end users. */
+/**
+ * Which backend service a request depends on. It only changes the HTTP 503
+ * message, so an outage is described accurately for each endpoint.
+ */
+export type ApiService = 'ai' | 'knowledge-base'
+
+const UNAVAILABLE_MESSAGES: Record<ApiService, string> = {
+  ai: SERVICE_UNAVAILABLE_MESSAGE,
+  'knowledge-base': KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
+}
+
+/** Messages for statuses whose server text is not meant for end users (503 is per service). */
 const STATUS_MESSAGES: Record<number, string> = {
   429: 'Too many requests right now. Please wait a moment and try again.',
   500: 'The server ran into a problem. Please try again.',
   502: 'The AI service could not complete the request. Please try again.',
-  503: SERVICE_UNAVAILABLE_MESSAGE,
   504: 'The AI service took too long to respond. Please try again.',
 }
 
@@ -69,10 +82,11 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
  * The backend returns fixed, safe `detail` strings for client errors
  * (400/409/413/422), so those are shown as they are. For other statuses a
  * friendly fixed message is used; 503 details in particular can name server
- * settings (e.g. a missing GEMINI_API_KEY), so they are never shown. Validation
- * issue lists are never echoed (their `input` field can contain the submitted data).
+ * settings (e.g. a missing GEMINI_API_KEY), so they are never shown and the
+ * message names the service that is down instead. Validation issue lists are
+ * never echoed (their `input` field can contain the submitted data).
  */
-function httpError(status: number, body: unknown): ApiError {
+function httpError(status: number, body: unknown, service: ApiService): ApiError {
   if (isErrorBody(body) && Array.isArray(body.detail)) {
     return new ApiError(
       VALIDATION_ERROR_MESSAGE,
@@ -84,11 +98,17 @@ function httpError(status: number, body: unknown): ApiError {
 
   const detail = isErrorBody(body) && typeof body.detail === 'string' ? body.detail.trim() : ''
   const showDetail = detail !== '' && status >= 400 && status < 500 && status !== 429
-  return new ApiError(showDetail ? detail : (STATUS_MESSAGES[status] ?? UNEXPECTED_ERROR_MESSAGE), 'http', status)
+  if (showDetail) return new ApiError(detail, 'http', status)
+  const fixed = status === 503 ? UNAVAILABLE_MESSAGES[service] : STATUS_MESSAGES[status]
+  return new ApiError(fixed ?? UNEXPECTED_ERROR_MESSAGE, 'http', status)
 }
 
-/** Convert anything thrown by an API call into an ApiError. */
-export function toApiError(error: unknown): ApiError {
+/**
+ * Convert anything thrown by an API call into an ApiError.
+ *
+ * `service` defaults to "ai" (the Ask endpoint), which keeps earlier behaviour.
+ */
+export function toApiError(error: unknown, service: ApiService = 'ai'): ApiError {
   if (error instanceof ApiError) {
     return error
   }
@@ -97,7 +117,7 @@ export function toApiError(error: unknown): ApiError {
   }
   if (axios.isAxiosError(error)) {
     if (error.response) {
-      return httpError(error.response.status, error.response.data)
+      return httpError(error.response.status, error.response.data, service)
     }
     if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
       return new ApiError(TIMEOUT_ERROR_MESSAGE, 'timeout')

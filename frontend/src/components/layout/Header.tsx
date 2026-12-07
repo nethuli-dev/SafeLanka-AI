@@ -4,7 +4,7 @@ import { Menu, X } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { Logo } from '../brand/Logo'
-import { NAV_ITEMS } from './navigation'
+import { navItems } from './navigation'
 
 function navLinkClasses({ isActive }: { isActive: boolean }) {
   return cn(
@@ -17,7 +17,7 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
 
-  const links = NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+  const links = navItems().map(({ to, label, icon: Icon }) => (
     <NavLink key={to} to={to} end className={navLinkClasses} onClick={closeMenu}>
       <Icon aria-hidden="true" className="size-4" />
       {label}

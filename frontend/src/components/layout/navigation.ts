@@ -1,4 +1,6 @@
-import { MessageSquareText, type LucideIcon } from 'lucide-react'
+import { FileUp, MessageSquareText, Search, type LucideIcon } from 'lucide-react'
+
+import { isDocumentUploadEnabled } from '../../lib/features'
 
 export interface NavItem {
   to: string
@@ -7,7 +9,14 @@ export interface NavItem {
 }
 
 /**
- * Main navigation. Only implemented pages are listed; later milestones add
- * Search, Documents and preparedness information here.
+ * Main navigation: only pages that exist. Documents (upload) appears only when
+ * VITE_ENABLE_DOCUMENT_UPLOAD is "true"; later milestones add preparedness
+ * information here.
  */
-export const NAV_ITEMS: NavItem[] = [{ to: '/', label: 'Ask', icon: MessageSquareText }]
+export function navItems(): NavItem[] {
+  return [
+    { to: '/', label: 'Ask', icon: MessageSquareText },
+    { to: '/search', label: 'Search', icon: Search },
+    ...(isDocumentUploadEnabled() ? [{ to: '/documents', label: 'Documents', icon: FileUp }] : []),
+  ]
+}

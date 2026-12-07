@@ -4,6 +4,7 @@ import { cancelFailure, httpFailure, networkFailure, timeoutFailure } from '../t
 import {
   ApiError,
   CANCELLED_ERROR_MESSAGE,
+  KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
   NETWORK_ERROR_MESSAGE,
   SERVICE_UNAVAILABLE_MESSAGE,
   TIMEOUT_ERROR_MESSAGE,
@@ -92,5 +93,38 @@ describe('toApiError', () => {
   it('returns an ApiError unchanged', () => {
     const original = new ApiError('x', 'network')
     expect(toApiError(original)).toBe(original)
+  })
+
+  describe('HTTP 503 per service', () => {
+    const configDetail = { detail: 'Gemini AI is not configured on the server: GEMINI_API_KEY is not set.' }
+    const kbDetail = { detail: 'The knowledge base is temporarily unavailable.' }
+
+    it('names the AI service for the Ask endpoint (explicitly or by default)', () => {
+      expect(toApiError(httpFailure(503, configDetail), 'ai').message).toBe(
+        'The AI service is temporarily unavailable. Please try again later.',
+      )
+      expect(toApiError(httpFailure(503, configDetail)).message).toBe(SERVICE_UNAVAILABLE_MESSAGE)
+    })
+
+    it('names the knowledge base for search and upload', () => {
+      const error = toApiError(httpFailure(503, kbDetail), 'knowledge-base')
+      expect(error).toMatchObject({ kind: 'http', status: 503, message: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE })
+      expect(error.message).toBe('The knowledge base is temporarily unavailable. Please try again later.')
+    })
+
+    it.each(['ai', 'knowledge-base'] as const)('never shows the backend detail for service %s', (service) => {
+      const error = toApiError(httpFailure(503, configDetail), service)
+      expect(error.message).not.toMatch(/GEMINI|configured|API_KEY/i)
+    })
+
+    it('changes only the 503 message: other statuses are the same for every service', () => {
+      for (const status of [400, 409, 413, 422, 429, 500, 502, 504]) {
+        const body = { detail: `Detail for ${status}.` }
+        expect(toApiError(httpFailure(status, body), 'knowledge-base').message).toBe(toApiError(httpFailure(status, body), 'ai').message)
+      }
+      for (const failure of [timeoutFailure(), networkFailure(), cancelFailure()]) {
+        expect(toApiError(failure, 'knowledge-base')).toMatchObject({ kind: toApiError(failure, 'ai').kind })
+      }
+    })
   })
 })

@@ -56,17 +56,33 @@ export interface AskResponse {
 
 // --- /api/search (backend/app/api/search.py) ------------------------------------
 
+/** Same limits as the backend's SearchRequest (top_k uses TOP_K_MIN/MAX/DEFAULT). */
+export const SEARCH_QUERY_MAX_LENGTH = 1000
+
+/** The fixed `message` values /api/search returns. */
+export const SEARCH_MESSAGES = {
+  noCollection: 'No knowledge collection found. Upload a PDF document first.',
+  noResults: 'No matching results found.',
+  success: 'Search completed successfully.',
+} as const
+
 export interface SearchRequest {
   query: string
   top_k?: number
 }
 
+/**
+ * One matching passage, best match first. The backend has no response model
+ * for /api/search and passes these fields straight from the knowledge base,
+ * so they are checked before display (lib/searchResults.ts).
+ */
 export interface SearchResult {
   text: string
   filename: string
   page_number: number | null
   document_id: string
   chunk_id: string
+  /** Raw cosine similarity, used only for ordering: never shown as confidence or accuracy. */
   score: number
 }
 
@@ -79,6 +95,10 @@ export interface SearchResponse {
 }
 
 // --- /api/documents/upload (backend/app/api/documents.py) -----------------------
+
+/** Backend limits: MAX_FILE_SIZE in documents.py and MAX_PDF_PAGES in pdf_service.py. */
+export const UPLOAD_MAX_BYTES = 15 * 1024 * 1024
+export const UPLOAD_MAX_PAGES = 300
 
 export interface DocumentUploadResponse {
   message: string
