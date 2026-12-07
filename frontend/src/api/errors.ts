@@ -39,13 +39,14 @@ export const TIMEOUT_ERROR_MESSAGE = 'The server took too long to respond. Pleas
 export const CANCELLED_ERROR_MESSAGE = 'The request was cancelled.'
 export const VALIDATION_ERROR_MESSAGE = 'Please check your input and try again.'
 export const UNEXPECTED_ERROR_MESSAGE = 'Something went wrong. Please try again.'
+export const SERVICE_UNAVAILABLE_MESSAGE = 'The AI service is temporarily unavailable. Please try again later.'
 
 /** Messages for statuses whose server text is not meant for end users. */
 const STATUS_MESSAGES: Record<number, string> = {
   429: 'Too many requests right now. Please wait a moment and try again.',
   500: 'The server ran into a problem. Please try again.',
   502: 'The AI service could not complete the request. Please try again.',
-  503: 'The service is temporarily unavailable. Please try again shortly.',
+  503: SERVICE_UNAVAILABLE_MESSAGE,
   504: 'The AI service took too long to respond. Please try again.',
 }
 
@@ -66,9 +67,10 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
  * Build the user-facing message for an HTTP error.
  *
  * The backend returns fixed, safe `detail` strings for client errors
- * (400/409/413/422) and for 503, so those are shown as they are. For other
- * statuses a friendly fixed message is used. Validation issue lists are never
- * echoed (their `input` field can contain the submitted data).
+ * (400/409/413/422), so those are shown as they are. For other statuses a
+ * friendly fixed message is used; 503 details in particular can name server
+ * settings (e.g. a missing GEMINI_API_KEY), so they are never shown. Validation
+ * issue lists are never echoed (their `input` field can contain the submitted data).
  */
 function httpError(status: number, body: unknown): ApiError {
   if (isErrorBody(body) && Array.isArray(body.detail)) {
@@ -81,7 +83,7 @@ function httpError(status: number, body: unknown): ApiError {
   }
 
   const detail = isErrorBody(body) && typeof body.detail === 'string' ? body.detail.trim() : ''
-  const showDetail = detail !== '' && ((status >= 400 && status < 500 && status !== 429) || status === 503)
+  const showDetail = detail !== '' && status >= 400 && status < 500 && status !== 429
   return new ApiError(showDetail ? detail : (STATUS_MESSAGES[status] ?? UNEXPECTED_ERROR_MESSAGE), 'http', status)
 }
 

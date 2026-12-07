@@ -1,28 +1,54 @@
-import { useId, useState } from 'react'
-import { BookOpenCheck, MessageSquareText, Send } from 'lucide-react'
+import { useId, useState, type FormEvent } from 'react'
+import { BookOpenCheck, LoaderCircle, MessageSquareText, Send, X } from 'lucide-react'
 
 import { QUESTION_MAX_LENGTH } from '../api/types'
+import { AnswerPanel } from '../components/ask/AnswerPanel'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Notice } from '../components/ui/Notice'
 import { PageHeader } from '../components/ui/PageHeader'
+import { useAskQuestion } from '../hooks/useAskQuestion'
 import { cn } from '../lib/cn'
 
+export const EMPTY_QUESTION_MESSAGE = 'Please enter a question.'
+export const QUESTION_TOO_LONG_MESSAGE = `Please shorten your question to ${QUESTION_MAX_LENGTH} characters or fewer.`
+
 /**
- * Ask page (M2A: layout and form only).
+ * Ask page: sends the question to POST /api/ask and shows the result.
  *
- * Sending questions to POST /api/ask and showing the answer with its cited
- * sources is implemented in M2B, so the submit button is disabled for now.
+ * The question text is never cleared, so it can be edited and asked again
+ * after a failure or a cancellation. Detailed source and citation display
+ * comes in M2B.2/M2B.3.
  */
 export function AskPage() {
   const [question, setQuestion] = useState('')
+  const [inputError, setInputError] = useState<string | null>(null)
+  const { state, ask, cancel, isLoading } = useAskQuestion()
   const questionId = useId()
   const hintId = useId()
   const countId = useId()
-  const pendingId = useId()
+  const inputErrorId = useId()
 
   const length = question.length
   const tooLong = length > QUESTION_MAX_LENGTH
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (isLoading) return
+
+    const trimmed = question.trim()
+    if (!trimmed) {
+      setInputError(EMPTY_QUESTION_MESSAGE)
+      return
+    }
+    // Same limit as the backend, counted on the text as typed (what the counter shows).
+    if (tooLong) {
+      setInputError(QUESTION_TOO_LONG_MESSAGE)
+      return
+    }
+    setInputError(null)
+    void ask(trimmed)
+  }
 
   return (
     <>
@@ -36,7 +62,7 @@ export function AskPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-6">
           <Card aria-labelledby={`${questionId}-label`}>
-            <form noValidate onSubmit={(event) => event.preventDefault()}>
+            <form noValidate onSubmit={handleSubmit}>
               <label id={`${questionId}-label`} htmlFor={questionId} className="block text-base font-semibold text-slate-900">
                 Your question
               </label>
@@ -47,14 +73,20 @@ export function AskPage() {
               <textarea
                 id={questionId}
                 value={question}
-                onChange={(event) => setQuestion(event.target.value)}
+                onChange={(event) => {
+                  setQuestion(event.target.value)
+                  setInputError(null)
+                }}
+                readOnly={isLoading}
                 rows={5}
-                aria-describedby={`${hintId} ${countId}`}
-                aria-invalid={tooLong}
+                aria-describedby={[hintId, countId, inputError && inputErrorId].filter(Boolean).join(' ')}
+                aria-invalid={tooLong || inputError !== null}
                 className={cn(
                   'mt-3 block w-full resize-y rounded-lg border bg-white px-3.5 py-3 text-base text-slate-900',
-                  'placeholder:text-slate-400 focus:outline-2 focus:outline-offset-0',
-                  tooLong ? 'border-red-500 focus:outline-red-600' : 'border-slate-300 focus:outline-brand-600',
+                  'placeholder:text-slate-400 read-only:bg-slate-50 focus:outline-2 focus:outline-offset-0',
+                  tooLong || inputError
+                    ? 'border-red-500 focus:outline-red-600'
+                    : 'border-slate-300 focus:outline-brand-600',
                 )}
                 placeholder="Type your question here"
               />
@@ -70,14 +102,28 @@ export function AskPage() {
                     : `${length} / ${QUESTION_MAX_LENGTH} characters`}
                 </p>
 
-                <Button type="submit" disabled aria-describedby={pendingId}>
-                  <Send aria-hidden="true" className="size-4" />
-                  Ask
-                </Button>
+                <div className="flex items-center gap-2">
+                  {isLoading && (
+                    <Button variant="secondary" onClick={cancel}>
+                      <X aria-hidden="true" className="size-4" />
+                      Cancel
+                    </Button>
+                  )}
+                  <Button type="submit" disabled={isLoading}>
+                    {isLoading ? (
+                      <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                    ) : (
+                      <Send aria-hidden="true" className="size-4" />
+                    )}
+                    {isLoading ? 'Asking…' : 'Ask'}
+                  </Button>
+                </div>
               </div>
-              <p id={pendingId} className="mt-3 text-sm text-slate-500">
-                Sending questions will be enabled in the next update.
-              </p>
+              {inputError && (
+                <p id={inputErrorId} role="alert" className="mt-3 text-sm font-medium text-red-700">
+                  {inputError}
+                </p>
+              )}
             </form>
           </Card>
 
@@ -86,8 +132,8 @@ export function AskPage() {
               <MessageSquareText aria-hidden="true" className="size-5 text-brand-700" />
               Answer
             </h2>
-            <div className="mt-4 rounded-lg border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-500">
-              Your answer and the sources it is based on will appear here.
+            <div className="mt-4">
+              <AnswerPanel state={state} />
             </div>
           </Card>
         </div>
