@@ -6,6 +6,7 @@ import { askQuestion } from '../api/ask'
 import { toApiError } from '../api/errors'
 import type { AskResponse, AskStatus } from '../api/types'
 import { cancelFailure, httpFailure, networkFailure, timeoutFailure } from '../test/axiosErrors'
+import { hasExactText } from '../test/textMatchers'
 import { AskPage, EMPTY_QUESTION_MESSAGE, QUESTION_TOO_LONG_MESSAGE } from './AskPage'
 
 // The API boundary: no request ever leaves the test.
@@ -13,6 +14,8 @@ vi.mock('../api/ask', () => ({ askQuestion: vi.fn() }))
 const askQuestionMock = vi.mocked(askQuestion)
 
 const LOADING_TEXT = 'Searching the official documents and preparing an answer…'
+// The fixture answer; its "[1]" renders as a link to source 1, so match the full text across elements.
+const ANSWER_TEXT = hasExactText('Test answer from the test fixture [1].')
 
 /** Test fixture shaped like a real AskResponse; the text is clearly test data. */
 function makeResponse(overrides: Partial<AskResponse> = {}): AskResponse {
@@ -212,7 +215,7 @@ describe('AskPage', () => {
 
       pending.resolve(makeResponse())
 
-      expect(await screen.findByText('Test answer from the test fixture [1].')).toBeInTheDocument()
+      expect(await screen.findByText(ANSWER_TEXT)).toBeInTheDocument()
       expect(screen.queryByText(LOADING_TEXT)).not.toBeInTheDocument()
       expect(askButton()).toBeEnabled()
       expect(askButton()).toHaveAttribute('aria-disabled', 'false')
@@ -235,7 +238,7 @@ describe('AskPage', () => {
       expect(askQuestionMock).toHaveBeenCalledOnce()
 
       pending.resolve(makeResponse())
-      await screen.findByText('Test answer from the test fixture [1].')
+      await screen.findByText(ANSWER_TEXT)
       expect(askQuestionMock).toHaveBeenCalledOnce()
     })
   })
@@ -248,7 +251,7 @@ describe('AskPage', () => {
       await type('How do I prepare for a cyclone?')
       await user.click(askButton())
 
-      expect(await screen.findByText('Test answer from the test fixture [1].')).toBeInTheDocument()
+      expect(await screen.findByText(ANSWER_TEXT)).toBeInTheDocument()
       const answerRegion = screen.getByRole('region', { name: 'Answer' })
       expect(within(answerRegion).getByText('How do I prepare for a cyclone?')).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -271,6 +274,44 @@ describe('AskPage', () => {
         expect(askButton()).toHaveAttribute('aria-disabled', 'false')
       },
     )
+
+    it('shows the sources from the response and links verified references to them', async () => {
+      askQuestionMock.mockResolvedValue(
+        makeResponse({
+          answer: 'Switch off the power [1]. Move to higher ground [2]. See also [5].',
+          sources: [
+            { source_id: 1, filename: 'test-flood-guide.pdf', page_number: 3, document_id: 'test-doc-a', cited: true },
+            { source_id: 2, filename: 'test-landslide-guide.pdf', page_number: null, document_id: 'test-doc-b', cited: true },
+            { source_id: 4, filename: 'test-cyclone-guide.pdf', page_number: 9, document_id: 'test-doc-c', cited: false },
+          ],
+          source_ids: [1, 2, 4],
+          citation_status: 'partially_valid',
+          cited_source_ids: [1, 2],
+          invalid_citations: ['[5]'],
+        }),
+      )
+      const { user, type, askButton } = setup()
+
+      await type('What should I do in a flood?')
+      await user.click(askButton())
+
+      const sources = await screen.findByRole('region', { name: 'Sources (3)' })
+      const cards = within(sources).getAllByRole('listitem')
+      expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+        'Source 1: test-flood-guide.pdf, page 3, cited in answer',
+        'Source 2: test-landslide-guide.pdf, cited in answer',
+        'Source 4: test-cyclone-guide.pdf, page 9, not cited',
+      ])
+      expect(within(sources).getByText('[5]')).toBeInTheDocument()
+
+      const links = screen.getAllByRole('link')
+      expect(links.map((link) => link.textContent)).toEqual(['[1]', '[2]'])
+      await user.click(links[1])
+      expect(cards[1]).toHaveFocus()
+      // The question and the Ask button are unaffected.
+      expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue('What should I do in a flood?')
+      expect(askButton()).toHaveAttribute('aria-disabled', 'false')
+    })
 
     it('does not crash on a status this version does not know', async () => {
       askQuestionMock.mockResolvedValue(
@@ -354,7 +395,7 @@ describe('AskPage', () => {
 
       await user.click(askButton())
 
-      expect(await screen.findByText('Test answer from the test fixture [1].')).toBeInTheDocument()
+      expect(await screen.findByText(ANSWER_TEXT)).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       expect(askQuestionMock).toHaveBeenCalledTimes(2)
       expect(askQuestionMock.mock.calls[1][0]).toEqual({ question: 'How do I purify drinking water?' })
@@ -393,7 +434,7 @@ describe('AskPage', () => {
       askQuestionMock.mockResolvedValue(makeResponse())
       await user.click(askButton())
 
-      expect(await screen.findByText('Test answer from the test fixture [1].')).toBeInTheDocument()
+      expect(await screen.findByText(ANSWER_TEXT)).toBeInTheDocument()
       expect(askQuestionMock).toHaveBeenCalledTimes(2)
     })
 
@@ -419,7 +460,7 @@ describe('AskPage', () => {
       pending.resolve(makeResponse())
 
       expect(await screen.findByText('Request cancelled')).toBeInTheDocument()
-      await waitFor(() => expect(screen.queryByText('Test answer from the test fixture [1].')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText(ANSWER_TEXT)).not.toBeInTheDocument())
     })
 
     it('aborts the running request when the page is closed', async () => {
@@ -458,7 +499,7 @@ describe('AskPage', () => {
       expect(askQuestionMock).toHaveBeenCalledOnce()
 
       pending.resolve(makeResponse())
-      await screen.findByText('Test answer from the test fixture [1].')
+      await screen.findByText(ANSWER_TEXT)
       expect(askButton()).toHaveFocus()
     })
 
@@ -490,7 +531,7 @@ describe('AskPage', () => {
 
       pending.resolve(makeResponse())
 
-      await screen.findByText('Test answer from the test fixture [1].')
+      await screen.findByText(ANSWER_TEXT)
       expect(askButton()).toHaveFocus()
     })
 
@@ -506,7 +547,7 @@ describe('AskPage', () => {
 
       pending.resolve(makeResponse())
 
-      await screen.findByText('Test answer from the test fixture [1].')
+      await screen.findByText(ANSWER_TEXT)
       expect(textbox).toHaveFocus()
     })
 
