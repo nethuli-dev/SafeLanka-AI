@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { BookOpenCheck, LoaderCircle, MessageSquareText, Send, X } from 'lucide-react'
 
 import { QUESTION_MAX_LENGTH } from '../api/types'
@@ -28,6 +28,9 @@ export function AskPage() {
   const hintId = useId()
   const countId = useId()
   const inputErrorId = useId()
+  const askButtonRef = useRef<HTMLButtonElement>(null)
+  // Whether keyboard/pointer focus is on Cancel, which disappears when the request ends.
+  const cancelHasFocusRef = useRef(false)
 
   const length = question.length
   const tooLong = length > QUESTION_MAX_LENGTH
@@ -49,6 +52,19 @@ export function AskPage() {
     setInputError(null)
     void ask(trimmed)
   }
+
+  // When the request ends (answer, error or cancel) the Cancel button goes
+  // away. If it had focus and focus has now fallen back to the page, put it on
+  // Ask instead of losing it. Focus is never taken from anywhere else (such as
+  // the question box), so typing is not interrupted.
+  useEffect(() => {
+    if (isLoading || !cancelHasFocusRef.current) return
+    cancelHasFocusRef.current = false
+    const active = document.activeElement
+    if (active === null || active === document.body) {
+      askButtonRef.current?.focus()
+    }
+  }, [isLoading])
 
   return (
     <>
@@ -104,12 +120,24 @@ export function AskPage() {
 
                 <div className="flex items-center gap-2">
                   {isLoading && (
-                    <Button variant="secondary" onClick={cancel}>
+                    <Button
+                      variant="secondary"
+                      onClick={cancel}
+                      onFocus={() => {
+                        cancelHasFocusRef.current = true
+                      }}
+                      onBlur={(event) => {
+                        // Some browsers blur an element as it is removed (relatedTarget null);
+                        // only a move to another element clears the flag.
+                        if (event.relatedTarget) cancelHasFocusRef.current = false
+                      }}
+                    >
                       <X aria-hidden="true" className="size-4" />
                       Cancel
                     </Button>
                   )}
-                  <Button type="submit" disabled={isLoading}>
+                  {/* aria-disabled, not disabled: the button keeps keyboard focus while the request runs. */}
+                  <Button ref={askButtonRef} type="submit" aria-disabled={isLoading}>
                     {isLoading ? (
                       <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                     ) : (
@@ -152,7 +180,7 @@ export function AskPage() {
             </ul>
           </Card>
 
-          <Notice tone="warning" title="In an emergency">
+          <Notice tone="warning" title="In an emergency" announce={false}>
             Follow instructions from the Disaster Management Centre and your local authorities. SafeLanka AI
             does not issue live alerts.
           </Notice>

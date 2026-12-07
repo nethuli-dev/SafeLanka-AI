@@ -17,15 +17,21 @@ interface NoticeProps {
   title?: string
   children: ReactNode
   className?: string
+  /**
+   * Whether screen readers announce the notice when it appears (errors as an
+   * alert, others as a status). Set false when a separate live region already
+   * announces the change, to avoid announcing it twice.
+   */
+  announce?: boolean
 }
 
 /** An inline message box. Errors are announced to screen readers immediately. */
-export function Notice({ tone = 'info', title, children, className }: NoticeProps) {
+export function Notice({ tone = 'info', title, children, className, announce = true }: NoticeProps) {
   const { icon: Icon, classes } = TONES[tone]
 
   return (
     <div
-      role={tone === 'error' ? 'alert' : 'status'}
+      role={announce ? (tone === 'error' ? 'alert' : 'status') : undefined}
       className={cn('flex gap-3 rounded-lg border p-4 text-sm', classes, className)}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />

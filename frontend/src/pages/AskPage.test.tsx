@@ -115,6 +115,7 @@ describe('AskPage', () => {
   it('starts with an enabled Ask button and an empty answer area', () => {
     const { askButton } = setup()
     expect(askButton()).toBeEnabled()
+    expect(askButton()).toHaveAttribute('aria-disabled', 'false')
     expect(screen.getByText('Your answer and the sources it is based on will appear here.')).toBeInTheDocument()
     expect(screen.queryByText(/next update/)).not.toBeInTheDocument()
   })
@@ -202,7 +203,9 @@ describe('AskPage', () => {
 
       expect(screen.getByText(LOADING_TEXT)).toBeInTheDocument()
       expect(screen.getByText(/first question after the server restarts can take longer/)).toBeInTheDocument()
-      expect(askButton()).toBeDisabled()
+      // aria-disabled rather than disabled, so keyboard focus is not lost.
+      expect(askButton()).toHaveAttribute('aria-disabled', 'true')
+      expect(askButton()).toBeEnabled()
       expect(askButton()).toHaveTextContent('Asking…')
       expect(textbox).toHaveAttribute('readonly')
       expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
@@ -212,6 +215,7 @@ describe('AskPage', () => {
       expect(await screen.findByText('Test answer from the test fixture [1].')).toBeInTheDocument()
       expect(screen.queryByText(LOADING_TEXT)).not.toBeInTheDocument()
       expect(askButton()).toBeEnabled()
+      expect(askButton()).toHaveAttribute('aria-disabled', 'false')
       expect(askButton()).toHaveTextContent('Ask')
       expect(textbox).not.toHaveAttribute('readonly')
       expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
@@ -261,9 +265,10 @@ describe('AskPage', () => {
 
         expect(await screen.findByText(title)).toBeInTheDocument()
         expect(screen.getByText(backendMessage)).toBeInTheDocument()
-        expect(screen.queryByText(/Detailed sources and citations/)).not.toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'AI-generated answer' })).not.toBeInTheDocument()
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
         expect(askButton()).toBeEnabled()
+        expect(askButton()).toHaveAttribute('aria-disabled', 'false')
       },
     )
 
@@ -334,6 +339,7 @@ describe('AskPage', () => {
       expect(alert).not.toHaveTextContent(/PRIVATE TEXT|internal detail|GEMINI_API_KEY/)
       expect(textbox).toHaveValue('What are the flood evacuation routes?')
       expect(askButton()).toBeEnabled()
+      expect(askButton()).toHaveAttribute('aria-disabled', 'false')
     })
 
     it('can retry the same question after a failure', async () => {
@@ -373,6 +379,7 @@ describe('AskPage', () => {
       expect(screen.queryByText(LOADING_TEXT)).not.toBeInTheDocument()
       expect(textbox).toHaveValue('What should I do during a landslide?')
       expect(askButton()).toBeEnabled()
+      expect(askButton()).toHaveAttribute('aria-disabled', 'false')
     })
 
     it('can ask again after cancelling', async () => {
@@ -431,6 +438,184 @@ describe('AskPage', () => {
       expect(signal.aborted).toBe(true)
       await Promise.resolve()
       expect(consoleError).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('focus and announcements', () => {
+    const liveRegion = () => screen.getByTestId('answer-announcer')
+
+    it('keeps focus on Ask while the request runs and after the answer arrives', async () => {
+      const pending = deferred<AskResponse>()
+      askQuestionMock.mockReturnValue(pending.promise)
+      const { user, type, askButton } = setup()
+
+      await type('How do I prepare for a flood?')
+      await user.click(askButton())
+      expect(askButton()).toHaveFocus()
+
+      // Activating the focused, aria-disabled button again sends nothing.
+      await user.keyboard('{Enter}')
+      expect(askQuestionMock).toHaveBeenCalledOnce()
+
+      pending.resolve(makeResponse())
+      await screen.findByText('Test answer from the test fixture [1].')
+      expect(askButton()).toHaveFocus()
+    })
+
+    it('returns focus to Ask after cancelling with the keyboard', async () => {
+      mockPendingUntilAborted()
+      const { user, type, askButton } = setup()
+
+      await type('What should I do during a landslide?')
+      await user.click(askButton())
+      await user.tab({ shift: true })
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+
+      await user.keyboard('{Enter}')
+
+      expect(await screen.findByText('Request cancelled')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+      expect(askButton()).toHaveFocus()
+    })
+
+    it('returns focus to Ask when the answer arrives while Cancel has focus', async () => {
+      const pending = deferred<AskResponse>()
+      askQuestionMock.mockReturnValue(pending.promise)
+      const { user, type, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+      await user.tab({ shift: true })
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+
+      pending.resolve(makeResponse())
+
+      await screen.findByText('Test answer from the test fixture [1].')
+      expect(askButton()).toHaveFocus()
+    })
+
+    it('does not move focus out of the question box when the answer arrives', async () => {
+      const pending = deferred<AskResponse>()
+      askQuestionMock.mockReturnValue(pending.promise)
+      const { user, type, textbox, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+      await user.click(textbox)
+      expect(textbox).toHaveFocus()
+
+      pending.resolve(makeResponse())
+
+      await screen.findByText('Test answer from the test fixture [1].')
+      expect(textbox).toHaveFocus()
+    })
+
+    it('returns focus to Ask after cancelling with the mouse', async () => {
+      mockPendingUntilAborted()
+      const { user, type, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(await screen.findByText('Request cancelled')).toBeInTheDocument()
+      expect(askButton()).toHaveFocus()
+    })
+
+    it('keeps focus on Ask when an error arrives', async () => {
+      const pending = deferred<AskResponse>()
+      askQuestionMock.mockReturnValue(pending.promise)
+      const { user, type, textbox, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+      pending.reject(toApiError(httpFailure(502, { detail: 'The Gemini API request failed.' })))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The AI service could not complete the request.')
+      expect(askButton()).toHaveFocus()
+      expect(textbox).toHaveValue('Flood?')
+    })
+
+    it('returns focus to Ask when an error arrives while Cancel has focus', async () => {
+      const pending = deferred<AskResponse>()
+      askQuestionMock.mockReturnValue(pending.promise)
+      const { user, type, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+      await user.tab({ shift: true })
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+
+      pending.reject(toApiError(timeoutFailure()))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The server took too long to respond.')
+      expect(askButton()).toHaveFocus()
+    })
+
+    it('has exactly one status live region on the page, the answer announcer', async () => {
+      askQuestionMock.mockResolvedValue(makeResponse({ citation_status: 'missing', cited_source_ids: [] }))
+      const { user, type, askButton } = setup()
+      expect(screen.getAllByRole('status')).toEqual([liveRegion()])
+      // The static emergency notice is not a live region.
+      expect(screen.getByText('In an emergency').closest('[role], [aria-live]')).toBeNull()
+
+      await type('Flood?')
+      await user.click(askButton())
+      await screen.findByText('Check this answer carefully')
+
+      expect(screen.getAllByRole('status')).toEqual([liveRegion()])
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('announces the loading state and the answer in one persistent live region', async () => {
+      const pending = deferred<AskResponse>()
+      askQuestionMock.mockReturnValue(pending.promise)
+      const { user, type, askButton } = setup()
+      const region = liveRegion()
+      expect(region).toHaveTextContent(/^$/)
+
+      await type('Flood?')
+      await user.click(askButton())
+      expect(liveRegion()).toBe(region)
+      expect(region).toHaveTextContent('Searching for an answer. This can take a moment.')
+
+      pending.resolve(makeResponse())
+
+      await waitFor(() => expect(region).toHaveTextContent('Answer ready. It is shown in the Answer section.'))
+      expect(liveRegion()).toBe(region)
+    })
+
+    it('announces a status without an answer', async () => {
+      askQuestionMock.mockResolvedValue(
+        notAnswered('no_relevant_evidence', 'No relevant information was found in the uploaded official documents.'),
+      )
+      const { user, type, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+
+      await waitFor(() =>
+        expect(liveRegion()).toHaveTextContent(
+          'No answer given: No relevant information found. No relevant information was found in the uploaded official documents.',
+        ),
+      )
+    })
+
+    it('announces a cancellation politely and an error as an alert', async () => {
+      mockPendingUntilAborted()
+      const { user, type, askButton } = setup()
+
+      await type('Flood?')
+      await user.click(askButton())
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(liveRegion()).toHaveTextContent('Request cancelled. Your question is still in the question box.')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      askQuestionMock.mockRejectedValue(toApiError(networkFailure()))
+      await user.click(askButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the SafeLanka AI server.')
+      expect(liveRegion()).toHaveTextContent(/^$/)
     })
   })
 })
