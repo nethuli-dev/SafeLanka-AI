@@ -14,24 +14,6 @@ from app.services import embedding_service, vector_service
 client = TestClient(app)
 
 
-class _ForbiddenQdrantClient:
-    def __getattr__(self, name):
-        raise AssertionError("Search tests must not use the real Qdrant client.")
-
-
-@pytest.fixture(autouse=True)
-def block_external_services(monkeypatch):
-    """Fail loudly if a test forgets to mock Qdrant or the embedding model.
-
-    Tests replace app.api.search.generate_query_embedding and
-    vector_service.client with mocks.
-    """
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Search tests must not load the real embedding model.")
-    monkeypatch.setattr(embedding_service, "get_embedding_model", forbidden)
-    monkeypatch.setattr(vector_service, "client", _ForbiddenQdrantClient())
-
-
 def test_search_success_and_metadata(monkeypatch):
     fake_embedding = [0.1] * 384
 

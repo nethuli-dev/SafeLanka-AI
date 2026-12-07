@@ -72,11 +72,6 @@ class FakeEmbeddingModel:
         return np.full((len(texts), 384), FAKE_VECTOR_VALUE)
 
 
-class _ForbiddenQdrantClient:
-    def __getattr__(self, name):
-        raise AssertionError("RAG integration tests must not use the real Qdrant client.")
-
-
 def qdrant_points(chunks):
     return SimpleNamespace(points=[SimpleNamespace(score=score, payload=dict(payload))
                                    for score, payload in chunks])
@@ -84,14 +79,6 @@ def qdrant_points(chunks):
 
 def gemini_error(error_class, code, status, message="Request failed"):
     return error_class(code, {"error": {"code": code, "message": message, "status": status}})
-
-
-@pytest.fixture(autouse=True)
-def block_real_services(monkeypatch):
-    def forbidden(*args, **kwargs):
-        raise AssertionError("RAG integration tests must not load the real embedding model.")
-    monkeypatch.setattr(embedding_service, "get_embedding_model", forbidden)
-    monkeypatch.setattr(vector_service, "client", _ForbiddenQdrantClient())
 
 
 @pytest.fixture

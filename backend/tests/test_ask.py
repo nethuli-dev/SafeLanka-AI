@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api import ask as ask_api
 from app.main import app
-from app.services import embedding_service, gemini_service, qa_service, rag_service, vector_service
+from app.services import gemini_service, qa_service, rag_service
 from app.services.gemini_service import (
     GeminiConfigurationError,
     GeminiEmptyResponseError,
@@ -56,19 +56,6 @@ def make_retrieval(chunks, collection_exists=True, question=QUESTION):
         chunks=list(chunks),
         candidates_found=len(chunks),
     )
-
-
-class _ForbiddenQdrantClient:
-    def __getattr__(self, name):
-        raise AssertionError("/api/ask tests must not use Qdrant.")
-
-
-@pytest.fixture(autouse=True)
-def block_external_services(monkeypatch):
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Tests must not load the real embedding model.")
-    monkeypatch.setattr(embedding_service, "get_embedding_model", forbidden)
-    monkeypatch.setattr(vector_service, "client", _ForbiddenQdrantClient())
 
 
 @pytest.fixture

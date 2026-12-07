@@ -5,6 +5,10 @@ import pytest
 from app.database import qdrant_client
 from app.services import vector_service
 
+# Captured at import, before conftest.py's autouse fixture replaces both with a guard.
+SHARED_CLIENT = qdrant_client.client
+VECTOR_SERVICE_CLIENT = vector_service.client
+
 
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_qdrant_url_defaults_to_localhost(monkeypatch, value):
@@ -36,4 +40,5 @@ def test_shared_client_and_collection_settings_unchanged():
     assert qdrant_client.COLLECTION_NAME == "safelanka_knowledge"
     assert qdrant_client.VECTOR_SIZE == 384
     # vector_service uses the one shared client; no second client is created.
-    assert vector_service.client is qdrant_client.client
+    assert VECTOR_SERVICE_CLIENT is SHARED_CLIENT
+    assert isinstance(SHARED_CLIENT, qdrant_client.QdrantClient)

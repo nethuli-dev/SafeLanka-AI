@@ -9,7 +9,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException
 
 from app.api import documents as documents_api
 from app.main import app
-from app.services import embedding_service, vector_service
+from app.services import vector_service
 
 
 client = TestClient(app)
@@ -21,23 +21,6 @@ NO_TEXT_422 = (
     "This may be a scanned PDF. "
     "OCR support will be added later."
 )
-
-
-class _ForbiddenQdrantClient:
-    def __getattr__(self, name):
-        raise AssertionError("Upload tests must not use the real Qdrant client.")
-
-
-@pytest.fixture(autouse=True)
-def block_external_services(monkeypatch):
-    """Fail loudly if a test forgets to mock Qdrant or the embedding model.
-
-    Tests that need Qdrant replace vector_service.client with a MagicMock.
-    """
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Upload tests must not load the real embedding model.")
-    monkeypatch.setattr(embedding_service, "get_embedding_model", forbidden)
-    monkeypatch.setattr(vector_service, "client", _ForbiddenQdrantClient())
 
 
 def create_sample_pdf(text: str) -> bytes:
@@ -367,7 +350,7 @@ def test_upload_accepts_case_insensitive_pdf_extension(mock_qdrant, mock_embed, 
 
 @pytest.mark.parametrize("filename", [".pdf", "../.pdf", "C:\\.pdf", "guide.pdf.exe", "guide"])
 def test_upload_rejects_invalid_pdf_filenames(filename):
-    # Rejected before Qdrant is touched (the autouse fixture would fail otherwise).
+    # Rejected before Qdrant is touched (conftest.py's Qdrant guard would fail otherwise).
     response = upload(filename, create_pdf())
 
     assert response.status_code == 400

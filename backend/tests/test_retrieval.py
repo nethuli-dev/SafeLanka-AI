@@ -11,6 +11,7 @@ from app.services.retrieval_service import (
     RetrievedChunk,
     retrieve_chunks,
 )
+from tests.isolation import RealServiceAccessError
 
 
 FAKE_EMBEDDING = [0.1] * 384
@@ -41,14 +42,6 @@ FAKE_RESULTS = [
         "score": 0.7903,
     },
 ]
-
-
-@pytest.fixture(autouse=True)
-def block_real_embedding_model(monkeypatch):
-    """These tests must never download or load the real E5 model."""
-    def forbidden():
-        raise AssertionError("Tests must not load the real embedding model.")
-    monkeypatch.setattr(embedding_service, "get_embedding_model", forbidden)
 
 
 @pytest.fixture
@@ -252,5 +245,6 @@ def test_invalid_arguments(mock_embedding, mock_search, kwargs):
 
 
 def test_real_embedding_model_is_blocked():
-    with pytest.raises(AssertionError, match="must not load the real embedding model"):
+    # conftest.py blocks the real model for every test not marked embedding_model.
+    with pytest.raises(RealServiceAccessError, match="must not load the real embedding model"):
         embedding_service.generate_query_embedding("Flood")

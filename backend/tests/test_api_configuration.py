@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import embedding_service, qa_service, vector_service
+from app.services import qa_service, vector_service
 from app.services.retrieval_service import RetrievalError
 
 
@@ -37,25 +37,6 @@ API_ENDPOINTS = {
 }
 FAKE_API_KEY = "test-fake-gemini-key-do-not-leak"
 FAKE_QDRANT_URL = "http://qdrant-user:qdrant-secret@qdrant.internal:6333"
-
-
-class _ForbiddenQdrantClient:
-    def __getattr__(self, name):
-        raise AssertionError("API configuration tests must not use Qdrant.")
-
-
-@pytest.fixture(autouse=True)
-def block_external_services(monkeypatch):
-    """This file's fixture: any use of Qdrant or the embedding model fails the test.
-
-    Gemini is not blocked here: conftest.py's autouse isolate_gemini fixture
-    already blocks it for every test (GEMINI_* variables removed, no client can
-    be created, and HTTP requests to Gemini hosts raise).
-    """
-    def forbidden(*args, **kwargs):
-        raise AssertionError("API configuration tests must not load the embedding model.")
-    monkeypatch.setattr(embedding_service, "get_embedding_model", forbidden)
-    monkeypatch.setattr(vector_service, "client", _ForbiddenQdrantClient())
 
 
 def preflight(path="/api/ask", origin=FRONTEND_ORIGIN, method="POST", headers=None):
@@ -217,8 +198,7 @@ def test_health_endpoint():
 
 
 def test_health_is_independent_of_qdrant_embeddings_and_gemini():
-    # This file's autouse fixture makes any Qdrant or embedding-model use fail,
-    # and conftest.py removes the Gemini configuration and blocks the client.
+    # conftest.py makes any Qdrant, embedding-model, Gemini or network use fail.
     assert client.get("/health").json() == {"status": "healthy", "application": "SafeLanka AI"}
     assert client.get("/").json() == {"message": "Welcome to SafeLanka AI", "status": "running"}
 

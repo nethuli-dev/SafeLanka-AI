@@ -13,6 +13,7 @@ from google.genai import types as genai_types
 
 from app.main import app
 from app.services import gemini_service
+from tests.isolation import RealServiceAccessError
 
 
 client = TestClient(app)
@@ -232,9 +233,9 @@ def test_tests_never_see_real_gemini_credentials():
     """conftest's autouse fixture hides the real .env key and blocks real clients."""
     assert gemini_service._get_api_key() == ""
     assert gemini_service.get_gemini_model() == ""
-    with pytest.raises(AssertionError, match="must not create a real Gemini client"):
+    with pytest.raises(RealServiceAccessError, match="must not create a real Gemini client"):
         gemini_service._get_client("any-key")
-    with pytest.raises(AssertionError, match="must not create a real Gemini client"):
+    with pytest.raises(RealServiceAccessError, match="must not create a real Gemini client"):
         REAL_GET_CLIENT.__wrapped__("any-key")
 
     response = client.post("/api/ai/test", json={"prompt": "Hello"})
@@ -251,7 +252,7 @@ def test_tests_never_see_real_gemini_credentials():
     ids=["google.genai.Client", "google.genai.client.Client", "imported Client alias"],
 )
 def test_real_gemini_client_construction_blocked(client_factory):
-    with pytest.raises(AssertionError, match="must not create a real Gemini client"):
+    with pytest.raises(RealServiceAccessError, match="must not create a real Gemini client"):
         client_factory()
 
 
@@ -265,7 +266,7 @@ def test_real_gemini_client_construction_blocked(client_factory):
 @pytest.mark.parametrize("http_client_class", [httpx2.Client, httpx.Client])
 def test_http_requests_to_gemini_blocked(http_client_class, url):
     with http_client_class() as http_client:
-        with pytest.raises(AssertionError, match="must not call the Gemini API"):
+        with pytest.raises(RealServiceAccessError, match="must not call the Gemini API"):
             http_client.get(url)
 
 
