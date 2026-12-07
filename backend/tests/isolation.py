@@ -10,6 +10,7 @@ a BaseException is not caught there, so the test fails loudly instead.
 
 import os
 import socket
+import types
 
 
 # Test-only values set before the application is imported (see conftest.py).
@@ -117,6 +118,18 @@ def forbidden_embedding_model(*args, **kwargs):
         "Tests must not load the real embedding model. Mock it, or mark the test "
         "with @pytest.mark.embedding_model to use the locally cached model."
     )
+
+
+def forbidden_sentence_transformers_module():
+    """Stand-in for the sentence_transformers package in sys.modules.
+
+    embedding_service imports SentenceTransformer inside its loader, so putting
+    this module in sys.modules makes that import (and any other) get a class
+    whose construction fails, without ever importing PyTorch.
+    """
+    module = types.ModuleType("sentence_transformers")
+    module.SentenceTransformer = forbidden_embedding_model
+    return module
 
 
 def no_qdrant_compatibility_check(*args, **kwargs):

@@ -1,6 +1,8 @@
 """Embedding service tests.
 
 Unit tests (default run) replace SentenceTransformer with a deterministic fake.
+embedding_service imports it inside its loader (lazy loading), so the fake is
+installed as the sentence_transformers module in sys.modules.
 
 Real-model tests are marked ``embedding_model`` and excluded by default. They
 use the locally cached Hugging Face model and never download it; the network
@@ -11,7 +13,14 @@ guard in conftest.py stays active. Run them with:
 They are skipped if the model is not in the local cache.
 """
 
+import json
 import math
+import os
+import subprocess
+import sys
+import threading
+import types
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -19,6 +28,8 @@ import pytest
 from app.database.qdrant_client import VECTOR_SIZE
 from app.services import embedding_service
 from app.services.embedding_service import generate_document_embeddings, generate_query_embedding
+from tests import isolation
+from tests.isolation import RealServiceAccessError
 
 
 # Captured at import, before conftest.py's autouse fixture replaces them.
@@ -45,16 +56,29 @@ class FakeSentenceTransformer:
         return np.array([[float(i + 1)] * VECTOR_SIZE for i in range(len(texts))], dtype=np.float32)
 
 
+def install_sentence_transformer(monkeypatch, model_class):
+    """Make `from sentence_transformers import SentenceTransformer` return model_class."""
+    module = types.ModuleType("sentence_transformers")
+    module.SentenceTransformer = model_class
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+
+
 @pytest.fixture
-def fake_model(monkeypatch):
-    """The real (cached) get_embedding_model, building the fake instead of the model."""
-    FakeSentenceTransformer.instances = []
-    monkeypatch.setattr(embedding_service, "SentenceTransformer", FakeSentenceTransformer)
+def real_loader(monkeypatch):
+    """Use the real (locked, cached) get_embedding_model with an empty cache."""
     monkeypatch.setattr(embedding_service, "get_embedding_model", REAL_GET_EMBEDDING_MODEL)
     REAL_GET_EMBEDDING_MODEL.cache_clear()
-    yield FakeSentenceTransformer
-    # Never leave the fake in the cache for later tests (e.g. real-model tests).
+    yield REAL_GET_EMBEDDING_MODEL
+    # Never leave a fake in the cache for later tests (e.g. real-model tests).
     REAL_GET_EMBEDDING_MODEL.cache_clear()
+
+
+@pytest.fixture
+def fake_model(monkeypatch, real_loader):
+    """The real get_embedding_model, building the fake instead of the model."""
+    FakeSentenceTransformer.instances = []
+    install_sentence_transformer(monkeypatch, FakeSentenceTransformer)
+    return FakeSentenceTransformer
 
 
 def only_model(fake):
@@ -129,13 +153,159 @@ def test_clearing_the_cache_loads_a_new_model(fake_model):
 
 
 def test_real_model_is_blocked_by_default():
-    # conftest.py blocks the model loader and the SentenceTransformer class.
-    from tests.isolation import RealServiceAccessError
+    # conftest.py replaces the model loader and the sentence_transformers module.
+    import sentence_transformers
 
     with pytest.raises(RealServiceAccessError, match="must not load the real embedding model"):
         generate_query_embedding("flood")
     with pytest.raises(RealServiceAccessError, match="must not load the real embedding model"):
-        embedding_service.SentenceTransformer(embedding_service.MODEL_NAME)
+        sentence_transformers.SentenceTransformer(embedding_service.MODEL_NAME)
+
+
+def test_real_loader_is_blocked_by_default(real_loader):
+    # Even the real loader only reaches conftest.py's stand-in module.
+    with pytest.raises(RealServiceAccessError, match="must not load the real embedding model"):
+        real_loader()
+
+
+# --- Lazy loading ---------------------------------------------------------------
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+# Runs in a fresh interpreter with the same protections as conftest.py (test
+# environment, network guard, no Qdrant version check), then reports which
+# heavy modules importing the application loaded.
+_IMPORT_PROBE = """
+import json, sys
+from tests import isolation
+isolation.apply_test_environment()
+isolation.install_network_guard()
+from qdrant_client.qdrant_remote import QdrantRemote
+QdrantRemote._check_compatibility = staticmethod(isolation.no_qdrant_compatibility_check)
+import {module}
+isolation.check_test_environment()
+print(json.dumps({{name: name in sys.modules for name in ("sentence_transformers", "torch", "transformers")}}))
+"""
+
+
+def modules_loaded_by_importing(module):
+    environment = dict(os.environ, **isolation.TEST_ENVIRONMENT, PYTHONDONTWRITEBYTECODE="1")
+    result = subprocess.run(
+        [sys.executable, "-c", _IMPORT_PROBE.format(module=module)],
+        cwd=BACKEND_DIR, env=environment, capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.parametrize("module", ["app.main", "app.services.embedding_service"])
+def test_importing_the_app_does_not_load_sentence_transformers_or_torch(module):
+    assert modules_loaded_by_importing(module) == {
+        "sentence_transformers": False, "torch": False, "transformers": False,
+    }
+
+
+def test_sentence_transformer_is_imported_on_first_use(fake_model):
+    # No module-level import: the name is looked up only when a model is needed.
+    assert not hasattr(embedding_service, "SentenceTransformer")
+    assert fake_model.instances == []
+
+    generate_query_embedding("flood")
+
+    assert len(fake_model.instances) == 1
+
+
+def test_later_requests_reuse_the_same_model(fake_model, real_loader):
+    first = real_loader()
+    generate_document_embeddings(["a"])
+    generate_query_embedding("b")
+
+    assert real_loader() is first
+    assert fake_model.instances == [first]
+
+
+THREAD_TIMEOUT = 10  # seconds; generous, a passing run needs well under one
+
+
+def call_with_timeout(function):
+    """Call function in a daemon thread; fail instead of hanging if it never returns.
+
+    A daemon thread cannot keep pytest alive, so a stuck call (e.g. a model lock
+    left held) becomes a clear test failure.
+    """
+    outcome = {}
+
+    def run():
+        try:
+            outcome["value"] = function()
+        except BaseException as error:  # re-raised in the test thread below
+            outcome["error"] = error
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(THREAD_TIMEOUT)
+    assert not thread.is_alive(), f"call did not finish within {THREAD_TIMEOUT}s (model lock still held?)"
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
+
+
+def test_concurrent_first_requests_build_one_model(monkeypatch, real_loader):
+    started = threading.Event()
+    instances = []
+
+    class SlowSentenceTransformer:
+        def __init__(self, model_name):
+            instances.append(self)
+            started.set()
+            # Stay "loading" long enough for the other thread to ask for the model.
+            threading.Event().wait(0.3)
+
+    install_sentence_transformer(monkeypatch, SlowSentenceTransformer)
+    barrier = threading.Barrier(2)
+    results = []
+    errors = []
+
+    def request_model():
+        try:
+            barrier.wait(timeout=THREAD_TIMEOUT)
+            results.append(real_loader())
+        except BaseException as error:  # reported by the assertions below
+            errors.append(error)
+
+    threads = [threading.Thread(target=request_model, daemon=True) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=THREAD_TIMEOUT)
+
+    assert not any(thread.is_alive() for thread in threads), "a model request did not finish"
+    assert errors == []
+    assert started.is_set()
+    assert len(instances) == 1
+    assert len(results) == 2 and results[0] is results[1] is instances[0]
+
+
+def test_failed_model_load_is_retried(monkeypatch, real_loader):
+    attempts = []
+
+    class FlakySentenceTransformer:
+        def __init__(self, model_name):
+            attempts.append(model_name)
+            if len(attempts) == 1:
+                raise OSError("model files temporarily unavailable")
+
+    install_sentence_transformer(monkeypatch, FlakySentenceTransformer)
+
+    with pytest.raises(OSError, match="temporarily unavailable"):
+        call_with_timeout(real_loader)
+    assert not embedding_service._model_lock.locked()  # released after the failure
+
+    model = call_with_timeout(real_loader)  # the failure was not cached
+
+    assert isinstance(model, FlakySentenceTransformer)
+    assert call_with_timeout(real_loader) is model
+    assert len(attempts) == 2
 
 
 # --- Optional real-model integration tests ------------------------------------

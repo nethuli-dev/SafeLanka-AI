@@ -18,6 +18,7 @@ an unmocked call fails the test instead of becoming an HTTP 500/503.
 """
 
 import os
+import sys
 
 from tests import isolation
 
@@ -125,8 +126,15 @@ def isolate_qdrant(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolate_embedding_model(request, monkeypatch):
-    """Block the real SentenceTransformer unless the test is marked embedding_model."""
+    """Block the real SentenceTransformer unless the test is marked embedding_model.
+
+    The model loader is replaced, and sentence_transformers in sys.modules is a
+    stand-in whose SentenceTransformer fails, so neither the loader nor any
+    other import can bring in the real library (and PyTorch).
+    """
     if request.node.get_closest_marker("embedding_model"):
         return
     monkeypatch.setattr(embedding_service, "get_embedding_model", isolation.forbidden_embedding_model)
-    monkeypatch.setattr(embedding_service, "SentenceTransformer", isolation.forbidden_embedding_model)
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", isolation.forbidden_sentence_transformers_module()
+    )
