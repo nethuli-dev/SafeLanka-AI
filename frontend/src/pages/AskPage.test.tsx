@@ -13,7 +13,7 @@ import { AskPage, EMPTY_QUESTION_MESSAGE, QUESTION_TOO_LONG_MESSAGE } from './As
 vi.mock('../api/ask', () => ({ askQuestion: vi.fn() }))
 const askQuestionMock = vi.mocked(askQuestion)
 
-const LOADING_TEXT = 'Searching the official documents and preparing an answer…'
+const LOADING_TEXT = 'Searching the knowledge base and preparing an answer…'
 // The fixture answer; its "[1]" renders as a link to source 1, so match the full text across elements.
 const ANSWER_TEXT = hasExactText('Test answer from the test fixture [1].')
 
@@ -182,11 +182,21 @@ describe('AskPage', () => {
       expect(askQuestionMock.mock.lastCall?.[0].question).toHaveLength(1000)
     })
 
+    it('counts characters over the limit with singular and plural wording', async () => {
+      const { type } = setup()
+
+      await type('a'.repeat(1001))
+      expect(screen.getByText('1 character over the 1000-character limit')).toBeInTheDocument()
+      await type('a')
+      expect(screen.getByText('2 characters over the 1000-character limit')).toBeInTheDocument()
+      expect(screen.queryByText(/1 characters/)).not.toBeInTheDocument()
+    })
+
     it('rejects a question of 1,001 characters without calling the API', async () => {
       const { user, type, textbox, askButton } = setup()
 
       await type('a'.repeat(1001))
-      expect(screen.getByText('1 characters over the 1000-character limit')).toBeInTheDocument()
+      expect(screen.getByText('1 character over the 1000-character limit')).toBeInTheDocument()
       await user.click(askButton())
 
       expect(screen.getByRole('alert')).toHaveTextContent(QUESTION_TOO_LONG_MESSAGE)

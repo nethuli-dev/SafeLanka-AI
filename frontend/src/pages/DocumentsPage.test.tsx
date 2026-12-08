@@ -152,6 +152,81 @@ describe('DocumentsPage', () => {
       expect(uploadMock.mock.calls[0][0]).toBe(file)
     })
 
+    it('does not start an upload when a file is dropped', () => {
+      controlledUpload()
+      setup()
+      fireEvent.drop(screen.getByTestId('upload-dropzone'), { dataTransfer: { files: [pdf('dropped.pdf')] } })
+      expect(uploadMock).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: /^Upload/ })).toHaveAttribute('aria-disabled', 'false')
+    })
+
+    it('fallback: without DataTransfer the input stays empty, but its description names the dropped file', () => {
+      // jsdom has no DataTransfer: this is the real fallback path, on the real input element.
+      const { input } = setup()
+
+      fireEvent.drop(screen.getByTestId('upload-dropzone'), { dataTransfer: { files: [pdf('dropped-guide.pdf')] } })
+
+      expect(input.files?.length ?? 0).toBe(0)
+      expect(input.value).toBe('')
+      expect(screen.getByTestId('selected-file')).toHaveTextContent('Selected: dropped-guide.pdf')
+      expect(input).toHaveAccessibleDescription(expect.stringContaining('Selected: dropped-guide.pdf'))
+      expect(input).toHaveAttribute('aria-invalid', 'false')
+    })
+
+    it('puts the dropped file in the native input where the browser supports it', () => {
+      class FakeDataTransfer {
+        private readonly list: File[] = []
+        readonly items = { add: (file: File) => void this.list.push(file) }
+        get files() {
+          return Object.assign([...this.list], { item: (i: number) => this.list[i] ?? null }) as unknown as FileList
+        }
+      }
+      vi.stubGlobal('DataTransfer', FakeDataTransfer)
+      try {
+        const { input } = setup()
+        let current: FileList | null = null
+        Object.defineProperty(input, 'files', {
+          configurable: true,
+          get: () => current,
+          set: (value: FileList) => {
+            current = value
+          },
+        })
+        const file = pdf('dropped-guide.pdf')
+
+        fireEvent.drop(screen.getByTestId('upload-dropzone'), { dataTransfer: { files: [file] } })
+
+        expect(input.files?.[0]).toBe(file)
+        expect(screen.getByTestId('selected-file')).toHaveTextContent('Selected: dropped-guide.pdf')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('rejects a dropped file that is too large, and names it for screen readers', async () => {
+      const { user, input, uploadButton } = setup()
+
+      fireEvent.drop(screen.getByTestId('upload-dropzone'), { dataTransfer: { files: [pdf('huge.pdf', 40 * 1024 * 1024)] } })
+
+      expect(screen.getByRole('alert')).toHaveTextContent('This file is 40 MB, which is over the 15 MB limit. Choose a smaller PDF.')
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAccessibleDescription(expect.stringContaining('Selected: huge.pdf (40 MB)'))
+      expect(input).toHaveAccessibleDescription(expect.stringContaining('over the 15 MB limit'))
+      await user.click(uploadButton())
+      expect(uploadMock).not.toHaveBeenCalled()
+    })
+
+    it('rejects a dropped non-PDF before uploading', async () => {
+      const { user, input, uploadButton } = setup()
+
+      fireEvent.drop(screen.getByTestId('upload-dropzone'), { dataTransfer: { files: [pdf('notes.docx')] } })
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Only PDF files can be uploaded. Choose a file ending in .pdf.')
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      await user.click(uploadButton())
+      expect(uploadMock).not.toHaveBeenCalled()
+    })
+
     it('rejects several dropped files and a dropped non-PDF', () => {
       setup()
       const zone = screen.getByTestId('upload-dropzone')

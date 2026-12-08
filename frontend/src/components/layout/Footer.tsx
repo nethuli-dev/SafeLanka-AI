@@ -12,7 +12,10 @@ export function Footer() {
           authorities.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p>Answers are generated only from the official documents uploaded to the knowledge base.</p>
+          <p>
+            Answers are AI-generated using available knowledge-base information. The knowledge base is intended to contain
+            trusted disaster-preparedness resources.
+          </p>
           <ApiStatus />
         </div>
       </div>

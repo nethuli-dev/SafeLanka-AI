@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import indexHtml from '../index.html?raw'
 import App from './App'
 import { askQuestion } from './api/ask'
 import { uploadDocument } from './api/documents'
@@ -39,14 +40,18 @@ function navLabels() {
 }
 
 describe('App shell with the Ask page', () => {
-  it('has one answer announcer; the only other status region is the footer server status', async () => {
+  it('has one answer announcer; the only other status region is the footer server announcer', async () => {
     renderApp()
     const serverStatus = await screen.findByText('Server online')
     const announcer = screen.getByTestId('answer-announcer')
+    const serverAnnouncer = screen.getByTestId('server-announcer')
 
-    expect(screen.getAllByRole('status')).toEqual([announcer, serverStatus])
-    expect(within(screen.getByRole('contentinfo')).getByRole('status')).toBe(serverStatus)
+    expect(screen.getAllByRole('status')).toEqual([announcer, serverAnnouncer])
+    expect(within(screen.getByRole('contentinfo')).getByRole('status')).toBe(serverAnnouncer)
     expect(screen.getByRole('main')).toContainElement(announcer)
+    // "Server online" is visible but not live: it is not read out on every page load.
+    expect(serverAnnouncer).toHaveTextContent(/^$/)
+    expect(serverStatus.closest('[role=status], [role=alert], [aria-live]')).toBeNull()
   })
 
   it('announces the answer in the page announcer, not in the server status', async () => {
@@ -202,7 +207,7 @@ describe('moving between pages: scroll, focus and announcement', () => {
     // Live regions say nothing about the page change.
     expect(screen.getByTestId('search-announcer')).toHaveTextContent(/^$/)
     const liveText = screen.getAllByRole('status').map((region) => region.textContent)
-    expect(liveText).toEqual(['', 'Server online'])
+    expect(liveText).toEqual(['', ''])
     expect(document.querySelectorAll('[aria-live]:not([role=status])').length).toBe(1) // the character counter only
   })
 
@@ -308,5 +313,34 @@ describe('moving between pages: scroll, focus and announcement', () => {
     expect(currentPath).toBe('/')
     expect(scrollTo).not.toHaveBeenCalled()
     expect(heading('Ask a preparedness question')).not.toHaveFocus()
+  })
+})
+
+describe('source wording (C1)', () => {
+  // The app cannot verify where a document came from, so it must not call its documents official.
+  const OVERCLAIM = /official (pdf )?documents|grounded in official|uploaded official/i
+
+  it.each([
+    ['/', 'Ask a preparedness question'],
+    ['/search', 'Search the documents'],
+    ['/documents', 'Add documents'],
+  ])('%s makes no claim that the knowledge base holds only official documents, and keeps its safety notices', async (path, title) => {
+    vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'true')
+    renderApp(path)
+    await screen.findByRole('heading', { level: 1, name: title })
+    await screen.findByText('Server online')
+
+    expect(document.body).not.toHaveTextContent(OVERCLAIM)
+    // The footer keeps the disclaimer and describes the knowledge base accurately.
+    const footer = screen.getByRole('contentinfo')
+    expect(footer).toHaveTextContent('it does not replace official emergency alerts')
+    expect(footer).toHaveTextContent('Answers are AI-generated using available knowledge-base information.')
+    expect(footer).toHaveTextContent('The knowledge base is intended to contain trusted disaster-preparedness resources.')
+  })
+
+  it('keeps the meta description free of the official-documents claim', () => {
+    expect(indexHtml).toMatch(/<meta name="description"/)
+    expect(indexHtml).not.toMatch(OVERCLAIM)
+    expect(indexHtml).toMatch(/using information retrieved from its knowledge base/)
   })
 })

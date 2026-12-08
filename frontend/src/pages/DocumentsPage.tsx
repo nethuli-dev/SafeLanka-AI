@@ -10,6 +10,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { useCancelFocusReturn } from '../hooks/useCancelFocusReturn'
 import { useDocumentUpload } from '../hooks/useDocumentUpload'
 import { cn } from '../lib/cn'
+import { putFileInInput } from '../lib/fileInput'
 import { formatFileSize, uploadProblem } from '../lib/uploadValidation'
 
 export const NO_FILE_MESSAGE = 'Choose a PDF to upload first.'
@@ -33,6 +34,7 @@ export function DocumentsPage() {
   const { submitRef, cancelFocusProps } = useCancelFocusReturn(busy)
   const inputId = useId()
   const rulesId = useId()
+  const selectedId = useId()
   const fileErrorId = useId()
 
   function choose(next: File | null) {
@@ -56,8 +58,8 @@ export function DocumentsPage() {
       return
     }
     if (dropped.length === 1) {
-      // The input cannot be set from a drop, so clear it to avoid showing a different file.
-      if (inputRef.current) inputRef.current.value = ''
+      // Choosing a file never starts the upload; only the Upload button does.
+      putFileInInput(inputRef.current, dropped[0])
       choose(dropped[0])
     }
   }
@@ -88,7 +90,7 @@ export function DocumentsPage() {
 
       <PageHeader
         title="Add documents"
-        description="Upload official PDF documents so their content can be searched and used to answer questions."
+        description="Add PDF documents to the knowledge base so their content can be searched and used to answer questions. Only add documents from trusted disaster-preparedness sources."
       />
 
       <Notice tone="warning" title="For local development only" announce={false} className="mb-6">
@@ -134,7 +136,7 @@ export function DocumentsPage() {
                 accept=".pdf,application/pdf"
                 disabled={busy}
                 onChange={handleInput}
-                aria-describedby={[rulesId, fileError && fileErrorId].filter(Boolean).join(' ')}
+                aria-describedby={[rulesId, file && selectedId, fileError && fileErrorId].filter(Boolean).join(' ')}
                 aria-invalid={fileError !== null}
                 className="mx-auto mt-2 block max-w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-700 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-800 disabled:opacity-60"
               />
@@ -142,9 +144,9 @@ export function DocumentsPage() {
             </div>
 
             {file && (
-              <p className="text-sm text-slate-700" data-testid="selected-file">
-                <span className="font-medium">Selected: </span>
-                <span className="[overflow-wrap:anywhere]">{file.name}</span> ({formatFileSize(file.size)})
+              // One text node: it is also the input's description, and a screen reader must not run "Selected:" into the name.
+              <p id={selectedId} className="text-sm text-slate-700 [overflow-wrap:anywhere]" data-testid="selected-file">
+                {`Selected: ${file.name} (${formatFileSize(file.size)})`}
               </p>
             )}
 

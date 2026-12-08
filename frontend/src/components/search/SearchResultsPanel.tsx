@@ -36,7 +36,7 @@ function NoResults({ response, uploadEnabled }: { response: SearchResponse; uplo
   if (response.message === SEARCH_MESSAGES.noCollection) {
     return (
       <Notice tone="warning" title="The knowledge base has no documents yet" announce={false}>
-        <p>There is nothing to search until official documents have been added.</p>
+        <p>There is nothing to search until documents have been added.</p>
         {uploadEnabled && (
           <p className="mt-2">
             <Link to="/documents" className="font-semibold underline underline-offset-2">

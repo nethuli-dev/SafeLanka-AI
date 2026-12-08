@@ -63,7 +63,7 @@ export function SearchPage() {
 
       <PageHeader
         title="Search the documents"
-        description="Find passages in the official documents in the knowledge base. Search shows the documents' own text; it does not write an answer."
+        description="Find passages in the knowledge base. Search shows the documents' own text; it does not write an answer."
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -105,7 +105,7 @@ export function SearchPage() {
                 className={cn('mt-2 text-sm', tooLong ? 'font-medium text-red-700' : 'text-slate-500')}
               >
                 {tooLong
-                  ? `${length - SEARCH_QUERY_MAX_LENGTH} characters over the ${SEARCH_QUERY_MAX_LENGTH}-character limit`
+                  ? `${length - SEARCH_QUERY_MAX_LENGTH} ${length - SEARCH_QUERY_MAX_LENGTH === 1 ? 'character' : 'characters'} over the ${SEARCH_QUERY_MAX_LENGTH}-character limit`
                   : `${length} / ${SEARCH_QUERY_MAX_LENGTH} characters`}
               </p>
 
@@ -171,7 +171,7 @@ export function SearchPage() {
               How search works
             </h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
-              <li>Search finds passages in the uploaded official documents that are closest to your wording.</li>
+              <li>Search finds passages in the knowledge base that are closest to your wording. The knowledge base is intended to contain trusted disaster-preparedness resources.</li>
               <li>Results are numbered from the closest match. A higher place does not mean a passage is more accurate or up to date.</li>
               <li>
                 Search shows the documents’ own words. For a written answer with its sources,{' '}

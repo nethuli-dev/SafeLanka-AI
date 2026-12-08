@@ -138,12 +138,22 @@ describe('SearchPage', () => {
       expect(searchMock).not.toHaveBeenCalled()
     })
 
+    it('counts characters over the limit with singular and plural wording', async () => {
+      const { type } = setup()
+
+      await type('a'.repeat(1001))
+      expect(screen.getByText('1 character over the 1000-character limit')).toBeInTheDocument()
+      await type('a')
+      expect(screen.getByText('2 characters over the 1000-character limit')).toBeInTheDocument()
+      expect(screen.queryByText(/1 characters/)).not.toBeInTheDocument()
+    })
+
     it('accepts 1,000 characters and rejects 1,001', async () => {
       searchMock.mockResolvedValue(response([]))
       const { user, type, searchbox, searchButton } = setup()
 
       await type('a'.repeat(1001))
-      expect(screen.getByText('1 characters over the 1000-character limit')).toBeInTheDocument()
+      expect(screen.getByText('1 character over the 1000-character limit')).toBeInTheDocument()
       await user.click(searchButton())
       expect(screen.getByRole('alert')).toHaveTextContent(QUERY_TOO_LONG_MESSAGE)
       expect(searchMock).not.toHaveBeenCalled()

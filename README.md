@@ -39,14 +39,15 @@ SafeLanka AI uses a Retrieval-Augmented Generation (RAG) approach to process dis
 
 The system follows this workflow:
 
-1. **Document Upload** – Upload official disaster preparedness PDF documents.
+1. **Document Upload** – Upload PDF documents from trusted disaster-preparedness sources.
 2. **Text Extraction** – Extract text and page information from PDF documents.
 3. **Text Cleaning** – Clean and normalize extracted text.
 4. **Text Chunking** – Divide documents into smaller sections while preserving page references.
 5. **Embedding Generation** – Convert text chunks into numerical vectors using a multilingual embedding model.
 6. **Vector Storage** – Store the embeddings and document metadata in Qdrant.
 7. **Semantic Search** – Convert user questions into embeddings and retrieve relevant document chunks.
-8. **AI Response Generation** – Use retrieved evidence to generate grounded answers in a future RAG generation stage.
+8. **AI Response Generation** – Send the retrieved evidence to Google Gemini, which answers using only that evidence and cites it as [1], [2] …
+9. **Citation Check** – Check every [n] citation in the answer against the sources that were actually sent, and show those sources with the answer.
 
 ## 🏗️ System Architecture
 
@@ -80,23 +81,29 @@ The system follows this workflow:
         Qdrant <------ Retrieved Evidence
                             |
                             v
-                   Future RAG Generation
+               Gemini Answer Generation
                             |
                             v
-                      AI Response
+                    Citation Validation
+                            |
+                            v
+             AI Answer with Cited Sources
 ```
+
+The React frontend calls the backend for questions (`/api/ask`), passage search (`/api/search`) and, when enabled for local development, PDF uploads (`/api/documents/upload`).
 
 ## 🛠️ Technology Stack
 
 | Category         | Technology                       |
 | ---------------- | -------------------------------- |
-| Frontend         | React, TypeScript, Vite          |
+| Frontend         | React, TypeScript, Vite, Tailwind CSS, React Router, Axios |
 | Backend          | Python, FastAPI                  |
+| AI Generation    | Google Gemini (`google-genai`)   |
 | Vector Database  | Qdrant                           |
 | Embedding Model  | `intfloat/multilingual-e5-small` |
 | PDF Processing   | PyMuPDF                          |
 | Data Validation  | Pydantic                         |
-| Testing          | Pytest                           |
+| Testing          | Pytest (backend), Vitest and React Testing Library (frontend) |
 | Containerization | Docker, Docker Compose           |
 | Version Control  | Git, GitHub                      |
 
@@ -139,6 +146,23 @@ The system follows this workflow:
 - Check whether a document has already been uploaded.
 - Reject duplicate uploads to reduce unnecessary processing and storage.
 
+### 6. Question Answering (RAG)
+
+- Answer questions through `POST /api/ask` using retrieved evidence and Google Gemini.
+- Answer only from the retrieved evidence; when it is insufficient, say so instead of guessing.
+- Return one of five statuses: `answered`, `no_documents`, `no_relevant_evidence`, `evidence_too_large` or `insufficient_evidence`.
+- Validate every `[n]` citation against the sources that were sent, and report the citation status (`valid`, `partially_valid`, `invalid` or `missing`).
+- Return the sources used, with filename, page number and whether each one is cited.
+
+### 7. Web Frontend
+
+- **Ask page** – asks questions, shows the AI-generated answer with clear safety disclaimers, a citation check and source cards; citations link to their sources.
+- **Search page** – finds matching passages and shows them in ranked order, without similarity scores.
+- **Documents page** – uploads PDFs with progress and clear results. Hidden by default; see [Document uploads](#-document-uploads-and-security).
+- Loading, cancellation, empty and error states for every request; backend error details are never shown.
+- Keyboard and screen-reader support: skip link, visible focus, focus moved to the page heading on navigation, and short live announcements.
+- Responsive layout for mobile, tablet and desktop.
+
 ## 📂 Project Structure
 
 ```text
@@ -146,41 +170,30 @@ SafeLanka-AI/
 │
 ├── backend/
 │   ├── app/
-│   │   ├── api/
-│   │   │   ├── documents.py
-│   │   │   └── search.py
-│   │   │
-│   │   ├── database/
-│   │   │   └── qdrant_client.py
-│   │   │
-│   │   ├── services/
-│   │   │   ├── pdf_service.py
-│   │   │   ├── text_cleaner.py
-│   │   │   ├── chunking_service.py
-│   │   │   ├── embedding_service.py
-│   │   │   └── vector_service.py
-│   │   │
+│   │   ├── api/          # ask.py, search.py, documents.py, ai.py (diagnostic), knowledge_base.py
+│   │   ├── core/         # config.py (CORS settings)
+│   │   ├── database/     # qdrant_client.py
+│   │   ├── services/     # PDF, cleaning, chunking, embeddings, vectors, retrieval,
+│   │   │                 # RAG prompt, Gemini, citation checking and question answering
 │   │   └── main.py
 │   │
-│   ├── tests/
-│   │   ├── test_chunking.py
-│   │   ├── test_embeddings.py
-│   │   ├── test_search.py
-│   │   └── test_documents_upload.py
-│   │
+│   ├── tests/            # Pytest suite (Gemini, Qdrant and model downloads are mocked or blocked)
+│   ├── .env.example      # Backend settings template (copy to backend/.env)
 │   ├── requirements.txt
+│   ├── requirements-dev.txt
 │   └── pytest.ini
 │
 ├── frontend/
+│   ├── src/              # React app: pages, components, hooks, API client, helpers and tests
 │   ├── public/
-│   ├── src/
+│   ├── .env.example      # Frontend settings template (copy to frontend/.env.local)
+│   ├── README.md         # Frontend guide
 │   ├── index.html
 │   └── package.json
 │
 ├── sample_documents/
 ├── docs/
 ├── docker-compose.yml
-├── .env.example
 ├── .gitignore
 └── README.md
 ```
@@ -196,7 +209,7 @@ Follow these instructions to run the project locally.
 Make sure you have installed:
 
 - Python 3.12
-- Node.js and npm
+- Node.js 22.13 or later, or Node.js 24, with npm
 - Docker Desktop
 - Git
 
@@ -210,25 +223,37 @@ cd SafeLanka-AI
 
 ### 2. Configure Environment Variables
 
-Create your local environment file using the example:
+The backend and the frontend each have their own settings file. There is no settings file in the project root.
+
+**Backend** – copy the template to `backend/.env`:
 
 ```bash
-cp .env.example .env
+cp backend/.env.example backend/.env
 ```
-
-Configure the required environment variables in `.env`.
-
-Example:
 
 ```env
-APP_NAME=SafeLanka AI
-ENVIRONMENT=development
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-QDRANT_URL=http://localhost:6333
+APP_NAME="SafeLanka AI"
+ENVIRONMENT="development"
+CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
+QDRANT_URL="http://localhost:6333"
 GEMINI_API_KEY=
+GEMINI_MODEL=<a Gemini model name>
 ```
 
-Keep API keys and other secrets inside `.env`. Never commit your actual `.env` file to GitHub.
+`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
+
+**Frontend** (optional) – copy the template to `frontend/.env.local`:
+
+```bash
+cp frontend/.env.example frontend/.env.local
+```
+
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_ENABLE_DOCUMENT_UPLOAD=false
+```
+
+`VITE_` values are built into the public JavaScript, so never put secrets in them. Keep API keys only in `backend/.env`, and never commit `backend/.env` or `frontend/.env.local` to GitHub (both are ignored by Git).
 
 ### 3. Start Qdrant
 
@@ -324,12 +349,31 @@ See [`frontend/README.md`](frontend/README.md) for frontend configuration, the C
 
 The backend currently provides the following main endpoints:
 
-| Method | Endpoint                | Description                                         |
-| ------ | ----------------------- | --------------------------------------------------- |
-| GET    | `/`                     | Backend welcome endpoint                            |
-| GET    | `/health`               | Health check                                        |
-| POST   | `/api/documents/upload` | Upload and process a PDF document                   |
-| POST   | `/api/search`           | Search the knowledge base using semantic similarity |
+| Method | Endpoint                | Description                                                        |
+| ------ | ----------------------- | ------------------------------------------------------------------ |
+| GET    | `/`                     | Backend welcome endpoint                                           |
+| GET    | `/health`               | Health check (the server is running; does not check Qdrant or Gemini) |
+| POST   | `/api/ask`              | Answer a question from the knowledge base with Gemini, with cited sources |
+| POST   | `/api/search`           | Search the knowledge base using semantic similarity                |
+| POST   | `/api/documents/upload` | Upload and process a PDF document (no authentication yet)          |
+| POST   | `/api/ai/test`          | Diagnostic: send a prompt straight to Gemini (not used by the frontend) |
+
+### Example: Ask a Question
+
+```http
+POST /api/ask
+```
+
+Request body:
+
+```json
+{
+  "question": "What should I do when a flood warning is issued?",
+  "top_k": 5
+}
+```
+
+The response contains the answer, its status, the sources sent to Gemini (filename, page number and whether each is cited), and the citation check result. When the knowledge base has no relevant evidence, the answer says so instead of guessing.
 
 ### Example: Upload a PDF
 
@@ -360,7 +404,9 @@ The endpoint returns relevant document chunks together with their source filenam
 
 ## 🧪 Testing
 
-The backend uses Pytest for automated testing.
+### Backend
+
+The backend uses Pytest for automated testing. The tests never call Gemini, never connect to a real Qdrant instance and never download the embedding model; tests that use the locally cached model are opt-in (`python -m pytest -m embedding_model`).
 
 Navigate to the backend directory:
 
@@ -388,6 +434,37 @@ The tests cover areas including:
 - Search request validation.
 - PDF upload validation.
 - Duplicate document detection.
+- Question answering, prompt building and citation validation.
+- API configuration, CORS and error responses.
+
+### Frontend
+
+From the `frontend` directory:
+
+```bash
+npm test         # Vitest and React Testing Library; every API call is mocked
+npm run build    # type-check and production build
+npm run lint     # Oxlint
+```
+
+The frontend tests never contact the backend, Qdrant or Gemini. The [frontend README](frontend/README.md#safe-local-integration-testing-manual) describes how to try the frontend against an isolated local backend safely.
+
+## 🔒 Document Uploads and Security
+
+The backend upload endpoint has **no authentication yet**: anyone who can reach the backend can add documents to the knowledge base.
+
+- The frontend's Documents page is hidden unless `VITE_ENABLE_DOCUMENT_UPLOAD=true` is set in `frontend/.env.local`. Enable it only for local development.
+- **This flag only hides the page. It is not a security mechanism** and does not protect the upload endpoint.
+- Public, unauthenticated uploads must not be enabled, and the upload endpoint must not be exposed publicly, until authentication and access control are implemented (roadmap Phase 5H).
+
+## 🚧 Current Limitations
+
+- No authentication or access control yet (Phase 5H).
+- No way to list, delete or download uploaded documents.
+- Scanned (image-only) PDFs are not supported yet (Phase 5F).
+- The interface is in English; questions can be asked in Sinhala or Tamil, but full multilingual support is planned (Phase 5C).
+- No live weather or disaster warnings (Phase 5D); SafeLanka AI does not issue alerts.
+- Answers are returned in full, not streamed (Phase 5G).
 
 ## 🔐 Data Sources and Reliability
 
@@ -415,6 +492,20 @@ Potential future improvements include:
 - Improved evidence retrieval and source verification.
 - Mobile-friendly and accessible user experiences.
 - Voice-based emergency knowledge assistance.
+
+### Planned Roadmap (Phase 5)
+
+None of these are implemented yet:
+
+- **5A** – Retrieval quality: hybrid search and reranking.
+- **5B** – Evidence sufficiency and confidence.
+- **5C** – Sinhala, Tamil and English support.
+- **5D** – Live weather and disaster warnings.
+- **5E** – Disaster-specific preparedness and location filtering.
+- **5F** – OCR and scanned PDF support.
+- **5G** – Streaming AI responses.
+- **5H** – Authentication and authorization.
+- **5I** – Advanced evaluation and monitoring.
 
 ## 👩‍💻 Author
 

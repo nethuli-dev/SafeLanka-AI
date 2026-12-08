@@ -72,7 +72,7 @@ export function AskPage() {
 
       <PageHeader
         title="Ask a preparedness question"
-        description="Ask about floods, landslides, cyclones and other hazards in Sri Lanka. Answers are drawn only from official documents in the knowledge base, with their sources."
+        description="Ask about floods, landslides, cyclones and other hazards in Sri Lanka. Answers are AI-generated using available knowledge-base information, and show the sources they used."
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -114,7 +114,7 @@ export function AskPage() {
                   className={cn('text-sm', tooLong ? 'font-medium text-red-700' : 'text-slate-500')}
                 >
                   {tooLong
-                    ? `${length - QUESTION_MAX_LENGTH} characters over the ${QUESTION_MAX_LENGTH}-character limit`
+                    ? `${length - QUESTION_MAX_LENGTH} ${length - QUESTION_MAX_LENGTH === 1 ? 'character' : 'characters'} over the ${QUESTION_MAX_LENGTH}-character limit`
                     : `${length} / ${QUESTION_MAX_LENGTH} characters`}
                 </p>
 
@@ -173,7 +173,7 @@ export function AskPage() {
               How answers work
             </h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
-              <li>Relevant passages are found in the uploaded official documents.</li>
+              <li>Relevant passages are retrieved from the knowledge base, which is intended to contain trusted disaster-preparedness resources.</li>
               <li>The answer uses only those passages and cites them as [1], [2] …</li>
               <li>Each citation is checked against the sources actually used.</li>
               <li>If the documents do not cover your question, you will be told so instead of given a guess.</li>

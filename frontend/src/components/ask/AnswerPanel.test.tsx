@@ -62,7 +62,7 @@ describe('AnswerPanel', () => {
 
     it('shows the loading state, explains slow first answers and announces it once', () => {
       renderPanel({ phase: 'loading', question: QUESTION })
-      expect(screen.getByText('Searching the official documents and preparing an answer…')).toBeInTheDocument()
+      expect(screen.getByText('Searching the knowledge base and preparing an answer…')).toBeInTheDocument()
       expect(screen.getByText(/first question after the server restarts can take longer/)).toBeInTheDocument()
       // The visible block is not a second live region.
       expect(screen.getAllByRole('status')).toHaveLength(1)
