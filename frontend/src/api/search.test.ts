@@ -38,4 +38,12 @@ describe('searchKnowledgeBase', () => {
     await expect(failure).rejects.toBeInstanceOf(ApiError)
     await expect(failure).rejects.toMatchObject({ status: 503, message: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE })
   })
+
+  it.each([502, 503, 504])('reports HTTP %i as the knowledge base being unavailable', async (status) => {
+    vi.spyOn(apiClient, 'request').mockRejectedValue(httpFailure(status, '<html>upstream 10.0.0.12 error</html>'))
+    await expect(searchKnowledgeBase({ query: 'flood' })).rejects.toMatchObject({
+      status,
+      message: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
+    })
+  })
 })

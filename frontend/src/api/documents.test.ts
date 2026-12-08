@@ -82,6 +82,13 @@ describe('uploadDocument', () => {
   })
 })
 
+describe('uploadDocument gateway errors', () => {
+  it.each([502, 503, 504])('reports HTTP %i as the knowledge base being unavailable', async (status) => {
+    vi.spyOn(apiClient, 'request').mockRejectedValue(httpFailure(status, '<html>upstream 10.0.0.12 error</html>'))
+    await expect(uploadDocument(pdf())).rejects.toMatchObject({ status, message: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE })
+  })
+})
+
 describe('uploadFraction', () => {
   it('clamps to 0..1 and returns null when the total is unknown', () => {
     expect(uploadFraction({ loaded: 0, total: 10 })).toBe(0)

@@ -7,7 +7,9 @@ export function NotFoundPage() {
       <title>Page not found · SafeLanka AI</title>
       <div className="mx-auto max-w-lg py-12 text-center">
         <Compass aria-hidden="true" className="mx-auto size-10 text-brand-700" />
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Page not found</h1>
+        <h1 tabIndex={-1} className="mt-4 text-2xl font-bold text-slate-900">
+          Page not found
+        </h1>
         <p className="mt-2 text-slate-600">The page you are looking for does not exist or has moved.</p>
         <Link
           to="/"

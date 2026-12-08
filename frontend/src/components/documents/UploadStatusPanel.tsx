@@ -8,7 +8,7 @@ import { Notice } from '../ui/Notice'
 export const UPLOAD_TIMEOUT_MESSAGE =
   'The upload took longer than 5 minutes, so the app stopped waiting. The server may still have finished adding the document. Before trying again, search for a phrase from it: if it was added, uploading it again will be rejected as a duplicate.'
 
-/** Added when the connection failed after every byte was sent. */
+/** Added when the connection failed, or a gateway gave up waiting, after every byte was sent. */
 export const PROCESSING_INTERRUPTED_NOTE =
   'The file had already been sent, so the server may still have added the document. Search for a phrase from it before trying again.'
 
@@ -35,7 +35,9 @@ function announcementFor(state: UploadState): string {
 
 function errorMessage(state: Extract<UploadState, { phase: 'error' }>): string {
   if (state.error.kind === 'timeout') return UPLOAD_TIMEOUT_MESSAGE
-  if (state.error.kind === 'network' && state.stage === 'processing') {
+  // After every byte was sent, a dropped connection or a gateway timeout (504)
+  // does not mean the server stopped: it may still store the document.
+  if (state.stage === 'processing' && (state.error.kind === 'network' || state.error.status === 504)) {
     return `${state.error.message} ${PROCESSING_INTERRUPTED_NOTE}`
   }
   return state.error.message

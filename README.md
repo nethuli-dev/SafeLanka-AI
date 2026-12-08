@@ -318,6 +318,8 @@ Frontend application:
 
 http://localhost:5173
 
+See [`frontend/README.md`](frontend/README.md) for frontend configuration, the CORS and port requirements, deployment (history fallback), the document-upload flag and safe local integration testing.
+
 ## 🔌 API Endpoints
 
 The backend currently provides the following main endpoints:

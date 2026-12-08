@@ -1,9 +1,14 @@
+import { useRef } from 'react'
 import { Outlet } from 'react-router'
 
+import { usePageChangeFocus } from '../../hooks/usePageChangeFocus'
 import { Footer } from './Footer'
 import { Header } from './Header'
 
 export function AppLayout() {
+  const mainRef = useRef<HTMLElement>(null)
+  usePageChangeFocus(mainRef)
+
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -13,7 +18,7 @@ export function AppLayout() {
         Skip to main content
       </a>
       <Header />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <Outlet />
       </main>
       <Footer />

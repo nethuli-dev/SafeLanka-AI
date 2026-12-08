@@ -288,6 +288,8 @@ describe('DocumentsPage', () => {
         'Please check your input and try again.',
       ],
       ['503 knowledge base', httpFailure(503, { detail: 'The knowledge base is temporarily unavailable.' }), 'The knowledge base is temporarily unavailable. Please try again later.'],
+      ['502 bad gateway', httpFailure(502, '<html>502 Bad Gateway nginx</html>'), 'The knowledge base is temporarily unavailable. Please try again later.'],
+      ['504 gateway timeout while uploading', httpFailure(504, '<html>504 Gateway Time-out</html>'), 'The knowledge base is temporarily unavailable. Please try again later.'],
       ['500 unexpected', httpFailure(500, { detail: 'An unexpected error occurred while processing or storing the PDF.' }), 'The server ran into a problem. Please try again.'],
       ['500 partial storage', httpFailure(500, { detail: 'Not all document chunks were stored successfully.' }), 'The server ran into a problem. Please try again.'],
       ['a network failure', networkFailure(), 'Cannot reach the SafeLanka AI server. Check your connection and try again.'],
@@ -303,7 +305,7 @@ describe('DocumentsPage', () => {
       expect(alert).toHaveTextContent('The document could not be added')
       expect(alert).toHaveTextContent(message)
       expect(alert).toHaveTextContent('Your file is still selected, so you can try again.')
-      expect(alert).not.toHaveTextContent(/JVBERi0|AI service/)
+      expect(alert).not.toHaveTextContent(/JVBERi0|AI service|nginx|Gateway/)
       expect(announcer()).toHaveTextContent(/^$/)
       expect(screen.getByTestId('selected-file')).toHaveTextContent('test-flood-guide.pdf')
       expect(uploadButton()).toHaveAttribute('aria-disabled', 'false')
@@ -327,6 +329,37 @@ describe('DocumentsPage', () => {
       expect(alert).toHaveTextContent('The server may still have finished adding the document.')
       await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
       expect(uploadMock).toHaveBeenCalledOnce()
+    })
+
+    it('warns that the document may have been added after a gateway timeout during processing', async () => {
+      const upload = controlledUpload()
+      const { user, input, uploadButton } = setup()
+
+      await user.upload(input, pdf())
+      await user.click(uploadButton())
+      upload.progress(1)
+      await upload.fail(toApiError(httpFailure(504, '<html>504 Gateway Time-out</html>'), 'knowledge-base'))
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent('The knowledge base is temporarily unavailable. Please try again later.')
+      expect(alert).toHaveTextContent(PROCESSING_INTERRUPTED_NOTE)
+      expect(uploadMock).toHaveBeenCalledOnce()
+    })
+
+    it('does not add that note for a 502 or for a 504 before every byte was sent', async () => {
+      for (const [status, progress] of [[502, 1], [504, 0.5]] as const) {
+        uploadMock.mockReset()
+        const upload = controlledUpload()
+        const { user, input, uploadButton, view } = setup()
+
+        await user.upload(input, pdf())
+        await user.click(uploadButton())
+        upload.progress(progress)
+        await upload.fail(toApiError(httpFailure(status, '<html>gateway</html>'), 'knowledge-base'))
+
+        expect(screen.getByRole('alert')).not.toHaveTextContent(PROCESSING_INTERRUPTED_NOTE)
+        view.unmount()
+      }
     })
 
     it('warns that the document may have been added when the connection drops during processing', async () => {

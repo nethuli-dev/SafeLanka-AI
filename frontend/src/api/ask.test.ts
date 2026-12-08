@@ -42,4 +42,13 @@ describe('askQuestion', () => {
     await expect(failure).rejects.toBeInstanceOf(ApiError)
     await expect(failure).rejects.toMatchObject({ status: 503, message: SERVICE_UNAVAILABLE_MESSAGE })
   })
+
+  it.each([
+    [502, 'The AI service could not complete the request. Please try again.'],
+    [503, 'The AI service is temporarily unavailable. Please try again later.'],
+    [504, 'The AI service took too long to respond. Please try again.'],
+  ])('reports HTTP %i as an AI-service problem, without the server text', async (status, message) => {
+    vi.spyOn(apiClient, 'request').mockRejectedValue(httpFailure(status, '<html>upstream qdrant:6333 error</html>'))
+    await expect(askQuestion({ question: 'Flood?' })).rejects.toMatchObject({ status, message })
+  })
 })

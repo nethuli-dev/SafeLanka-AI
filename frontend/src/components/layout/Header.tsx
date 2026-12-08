@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, NavLink } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router'
 import { Menu, X } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
@@ -14,8 +14,30 @@ function navLinkClasses({ isActive }: { isActive: boolean }) {
 }
 
 export function Header() {
+  const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+
+  // Any page change (a link, Back or Forward) closes the menu. Reset during
+  // render when the path changes, as React recommends, rather than in an effect.
+  const [menuPathname, setMenuPathname] = useState(pathname)
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname)
+    setMenuOpen(false)
+  }
+
+  // Escape closes the open menu and returns focus to the button that opened it.
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      toggleRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [menuOpen])
 
   const links = navItems().map(({ to, label, icon: Icon }) => (
     <NavLink key={to} to={to} end className={navLinkClasses} onClick={closeMenu}>
@@ -36,6 +58,7 @@ export function Header() {
         </nav>
 
         <button
+          ref={toggleRef}
           type="button"
           className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 md:hidden"
           aria-expanded={menuOpen}

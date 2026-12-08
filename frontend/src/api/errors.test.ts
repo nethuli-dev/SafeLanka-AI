@@ -117,13 +117,51 @@ describe('toApiError', () => {
       expect(error.message).not.toMatch(/GEMINI|configured|API_KEY/i)
     })
 
-    it('changes only the 503 message: other statuses are the same for every service', () => {
-      for (const status of [400, 409, 413, 422, 429, 500, 502, 504]) {
+    it('changes only the 502, 503 and 504 messages: other statuses are the same for every service', () => {
+      for (const status of [400, 409, 413, 422, 429, 500]) {
         const body = { detail: `Detail for ${status}.` }
         expect(toApiError(httpFailure(status, body), 'knowledge-base').message).toBe(toApiError(httpFailure(status, body), 'ai').message)
       }
       for (const failure of [timeoutFailure(), networkFailure(), cancelFailure()]) {
         expect(toApiError(failure, 'knowledge-base')).toMatchObject({ kind: toApiError(failure, 'ai').kind })
+      }
+    })
+  })
+
+  describe('HTTP 502 and 504 per service', () => {
+    // What a proxy might send: an HTML error page, or a JSON detail with internals.
+    const proxyPage = '<html><body><h1>502 Bad Gateway</h1>nginx/1.25.3 upstream 10.0.0.12:8000</body></html>'
+    const internalDetail = { detail: 'Upstream qdrant:6333 timed out; GEMINI_API_KEY=abc; Traceback (most recent call last)' }
+
+    it.each([
+      [502, 'The AI service could not complete the request. Please try again.'],
+      [504, 'The AI service took too long to respond. Please try again.'],
+    ])('Ask (ai): HTTP %i names the AI service', (status, message) => {
+      for (const body of [proxyPage, internalDetail, undefined]) {
+        expect(toApiError(httpFailure(status, body), 'ai')).toMatchObject({ kind: 'http', status, message })
+      }
+      expect(toApiError(httpFailure(status, internalDetail)).message).toBe(message)
+    })
+
+    it.each([502, 504])('Search and upload (knowledge-base): HTTP %i names the knowledge base', (status) => {
+      for (const body of [proxyPage, internalDetail, undefined]) {
+        expect(toApiError(httpFailure(status, body), 'knowledge-base')).toMatchObject({
+          kind: 'http',
+          status,
+          message: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
+        })
+      }
+    })
+
+    it.each([
+      ['ai', 502],
+      ['ai', 504],
+      ['knowledge-base', 502],
+      ['knowledge-base', 504],
+    ] as const)('%s HTTP %i never shows proxy or backend internals', (service, status) => {
+      for (const body of [proxyPage, internalDetail]) {
+        const message = toApiError(httpFailure(status, body), service).message
+        expect(message).not.toMatch(/nginx|upstream|10\.0\.0|qdrant|6333|GEMINI|Traceback|<html|AI service.*knowledge|knowledge.*AI service/i)
       }
     })
   })

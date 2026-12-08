@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { useEffect } from 'react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -127,5 +128,185 @@ describe('routes and the document upload flag', () => {
   it('keeps unknown paths as Page not found', async () => {
     renderApp('/no-such-page')
     expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
+  })
+})
+
+let navigate: NavigateFunction
+let currentPath = ''
+/** Test-only: the router's navigate (for Back and Forward) and the current path. */
+function RouterProbe() {
+  const routerNavigate = useNavigate()
+  const { pathname } = useLocation()
+  // In an effect, not during render: tests read these after act() has flushed effects.
+  useEffect(() => {
+    navigate = routerNavigate
+    currentPath = pathname
+  })
+  return null
+}
+
+function renderAppWithProbe(path = '/') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+      <RouterProbe />
+    </MemoryRouter>,
+  )
+}
+
+const desktopLink = (name: string) =>
+  within(screen.getAllByRole('navigation', { name: 'Main' })[0]).getByRole('link', { name })
+const heading = (name: string) => screen.getByRole('heading', { level: 1, name })
+
+describe('moving between pages: scroll, focus and announcement', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'false')
+  })
+
+  it('leaves focus and scroll alone on the first load', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    renderAppWithProbe('/search')
+    await screen.findByText('Server online')
+
+    expect(document.activeElement).toBe(document.body)
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('scrolls to the top and focuses the new page heading after a nav link', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    const user = userEvent.setup()
+    renderAppWithProbe('/')
+    await screen.findByText('Server online')
+
+    await user.click(desktopLink('Search'))
+
+    expect(currentPath).toBe('/search')
+    expect(scrollTo).toHaveBeenCalledOnce()
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    expect(heading('Search the documents')).toHaveFocus()
+    // A focus target only: not added to the tab order.
+    expect(heading('Search the documents')).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('announces the new page once: by focusing its only h1, with no live-region message', async () => {
+    const user = userEvent.setup()
+    renderAppWithProbe('/')
+    await screen.findByText('Server online')
+
+    await user.click(desktopLink('Search'))
+
+    const headings = screen.getAllByRole('heading', { level: 1 })
+    expect(headings).toHaveLength(1)
+    expect(document.activeElement).toBe(headings[0])
+    expect(document.title).toBe('Search documents · SafeLanka AI')
+    // Live regions say nothing about the page change.
+    expect(screen.getByTestId('search-announcer')).toHaveTextContent(/^$/)
+    const liveText = screen.getAllByRole('status').map((region) => region.textContent)
+    expect(liveText).toEqual(['', 'Server online'])
+    expect(document.querySelectorAll('[aria-live]:not([role=status])').length).toBe(1) // the character counter only
+  })
+
+  it('does not move focus or scroll when the current page is chosen again', async () => {
+    const user = userEvent.setup()
+    renderAppWithProbe('/search')
+    await screen.findByText('Server online')
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+
+    await user.click(desktopLink('Search'))
+
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(desktopLink('Search')).toHaveFocus()
+  })
+
+  it("turns off the browser's own scroll restoration, so Back and Forward start at the top", async () => {
+    // jsdom has no history.scrollRestoration; define it as a browser would.
+    Object.defineProperty(window.history, 'scrollRestoration', { value: 'auto', writable: true, configurable: true })
+    try {
+      renderAppWithProbe('/')
+      await screen.findByText('Server online')
+      expect(window.history.scrollRestoration).toBe('manual')
+    } finally {
+      delete (window.history as { scrollRestoration?: string }).scrollRestoration
+    }
+  })
+
+  it('handles Back and Forward like any other page change', async () => {
+    const user = userEvent.setup()
+    renderAppWithProbe('/')
+    await screen.findByText('Server online')
+    await user.click(desktopLink('Search'))
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+
+    act(() => void navigate(-1))
+    expect(currentPath).toBe('/')
+    expect(heading('Ask a preparedness question')).toHaveFocus()
+    expect(desktopLink('Ask')).toHaveAttribute('aria-current', 'page')
+    expect(document.title).toBe('Ask a question · SafeLanka AI')
+
+    act(() => void navigate(1))
+    expect(currentPath).toBe('/search')
+    expect(heading('Search the documents')).toHaveFocus()
+    expect(desktopLink('Search')).toHaveAttribute('aria-current', 'page')
+    expect(scrollTo).toHaveBeenCalledTimes(2)
+  })
+
+  it('focuses the heading of the 404 page and of the Documents page', async () => {
+    vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'true')
+    renderAppWithProbe('/')
+    await screen.findByText('Server online')
+
+    act(() => void navigate('/no-such-page'))
+    expect(heading('Page not found')).toHaveFocus()
+
+    act(() => void navigate('/documents'))
+    expect(heading('Add documents')).toHaveFocus()
+  })
+
+  it('choosing a page in the mobile menu closes it and focuses the new heading', async () => {
+    const user = userEvent.setup()
+    renderAppWithProbe('/')
+    await screen.findByText('Server online')
+
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await user.click(within(document.getElementById('mobile-navigation')!).getByRole('link', { name: 'Search' }))
+
+    expect(document.getElementById('mobile-navigation')).toBeNull()
+    expect(heading('Search the documents')).toHaveFocus()
+  })
+
+  it('keeps citation navigation within the page: focus goes to the source card, not the heading', async () => {
+    vi.mocked(askQuestion).mockResolvedValue({
+      answer: 'Move to higher ground [2]. Switch off the power [1].',
+      status: 'answered',
+      sources: [
+        { source_id: 1, filename: 'test-power-guide.pdf', page_number: 3, document_id: 'test-doc-1', cited: true },
+        { source_id: 2, filename: 'test-flood-guide.pdf', page_number: 7, document_id: 'test-doc-2', cited: true },
+      ],
+      source_ids: [1, 2],
+      model: 'test-model',
+      citation_status: 'valid',
+      cited_source_ids: [2, 1],
+      invalid_citations: [],
+    })
+    const user = userEvent.setup()
+    renderAppWithProbe('/')
+    await screen.findByText('Server online')
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+
+    await user.click(screen.getByRole('textbox', { name: 'Your question' }))
+    await user.paste('What should I do in a flood?')
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+    // Working within the page does not move focus to the heading.
+    expect(screen.getByRole('button', { name: /^Ask/ })).toHaveFocus()
+
+    const sources = await screen.findByRole('region', { name: 'Sources (2)' })
+    const [first] = screen.getAllByRole('link', { name: /^Source 2:/ })
+    await user.click(first)
+
+    const card = within(sources).getAllByRole('listitem').find((item) => item.getAttribute('aria-label')?.startsWith('Source 2:'))!
+    expect(card).toHaveFocus()
+    expect(currentPath).toBe('/')
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(heading('Ask a preparedness question')).not.toHaveFocus()
   })
 })

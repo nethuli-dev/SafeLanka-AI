@@ -356,6 +356,8 @@ describe('SearchPage', () => {
     it.each([
       ['HTTP 503', httpFailure(503, { detail: 'The knowledge base is temporarily unavailable.' }), 'The knowledge base is temporarily unavailable. Please try again later.'],
       ['HTTP 500', httpFailure(500, { detail: 'An unexpected error occurred while searching the knowledge base.' }), 'The server ran into a problem. Please try again.'],
+      ['HTTP 502', httpFailure(502, '<html>502 Bad Gateway nginx</html>'), 'The knowledge base is temporarily unavailable. Please try again later.'],
+      ['HTTP 504', httpFailure(504, '<html>504 Gateway Time-out</html>'), 'The knowledge base is temporarily unavailable. Please try again later.'],
       ['HTTP 422', httpFailure(422, { detail: [{ type: 'value_error', loc: ['body', 'query'], msg: 'x', input: 'PRIVATE QUERY' }] }), 'Please check your input and try again.'],
       ['a network failure', networkFailure(), 'Cannot reach the SafeLanka AI server. Check your connection and try again.'],
       ['a timeout', timeoutFailure(), 'The server took too long to respond. Please try again.'],
@@ -369,7 +371,7 @@ describe('SearchPage', () => {
       const alert = await screen.findByRole('alert')
       expect(alert).toHaveTextContent('The search could not be completed')
       expect(alert).toHaveTextContent(message)
-      expect(alert).not.toHaveTextContent(/PRIVATE QUERY|AI service/)
+      expect(alert).not.toHaveTextContent(/PRIVATE QUERY|AI service|nginx|Gateway/)
       expect(searchbox).toHaveValue('flood warning')
       expect(announcer()).toHaveTextContent(/^$/)
     })
