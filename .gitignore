@@ -21,3 +21,8 @@ dist/
 
 # OS files
 .DS_Store
+
+# Retrieval evaluation: local corpus PDFs, generated reports and scratch files
+backend/eval/corpus/
+backend/eval/reports/
+backend/eval/tmp/
