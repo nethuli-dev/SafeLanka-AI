@@ -40,18 +40,18 @@ QAStatus = Literal[
 
 QA_MESSAGES: dict[str, str] = {
     "no_documents": (
-        "The knowledge base is empty. Upload official documents before asking questions."
+        "No documents are available in the knowledge base yet."
     ),
     "no_relevant_evidence": (
-        "No relevant information was found in the uploaded official documents."
+        "No relevant information was found in the available documents."
     ),
     "evidence_too_large": (
         "Relevant information was found but could not be prepared for answering. "
         "Please try a more specific question."
     ),
     "insufficient_evidence": (
-        "The uploaded official documents do not contain enough information to "
-        "answer this question."
+        "The available documents do not contain enough information to "
+        "answer this question reliably."
     ),
 }
 

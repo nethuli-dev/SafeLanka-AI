@@ -31,6 +31,18 @@ RESPONSE_KEYS = {
     "citation_status", "cited_source_ids", "invalid_citations",
 }
 SOURCE_KEYS = {"source_id", "filename", "page_number", "document_id", "cited"}
+EXPECTED_MESSAGES = {
+    "no_documents": "No documents are available in the knowledge base yet.",
+    "no_relevant_evidence": "No relevant information was found in the available documents.",
+    "evidence_too_large": (
+        "Relevant information was found but could not be prepared for answering. "
+        "Please try a more specific question."
+    ),
+    "insufficient_evidence": (
+        "The available documents do not contain enough information to answer "
+        "this question reliably."
+    ),
+}
 
 
 def make_chunk(source_id, text=None, **overrides):
@@ -194,6 +206,7 @@ def test_collection_missing_does_not_call_gemini(pipeline):
 
     assert data["status"] == "no_documents"
     assert data["answer"] == qa_service.QA_MESSAGES["no_documents"]
+    assert data["answer"] == EXPECTED_MESSAGES["no_documents"]
     assert data["sources"] == [] and data["source_ids"] == [] and data["model"] is None
     assert_no_citations(data)
     pipeline.generate.assert_not_called()
@@ -208,6 +221,7 @@ def test_no_sources_does_not_call_gemini(pipeline):
     data = response.json()
     assert data["status"] == "no_relevant_evidence"
     assert data["answer"] == qa_service.QA_MESSAGES["no_relevant_evidence"]
+    assert data["answer"] == EXPECTED_MESSAGES["no_relevant_evidence"]
     assert data["sources"] == [] and data["source_ids"] == [] and data["model"] is None
     assert_no_citations(data)
     pipeline.generate.assert_not_called()
@@ -219,6 +233,7 @@ def test_no_sources_fit_does_not_call_gemini(pipeline):
     data = ask({"question": QUESTION}).json()
 
     assert data["status"] == "evidence_too_large"
+    assert data["answer"] == EXPECTED_MESSAGES["evidence_too_large"]
     assert data["sources"] == [] and data["model"] is None
     assert_no_citations(data)
     pipeline.generate.assert_not_called()
@@ -234,10 +249,24 @@ def test_not_found_reply_is_insufficient_evidence(pipeline, reply):
 
     assert data["status"] == "insufficient_evidence"
     assert data["answer"] == qa_service.QA_MESSAGES["insufficient_evidence"]
+    assert data["answer"] == EXPECTED_MESSAGES["insufficient_evidence"]
     assert "NOT_FOUND" not in data["answer"]
     assert data["sources"] == [] and data["source_ids"] == []
     assert data["model"] == FAKE_MODEL  # Gemini was consulted
     assert_no_citations(data)
+
+
+def test_fallback_messages_are_exact():
+    # Pinned as literals so a wording change cannot pass by editing the constant alone.
+    assert qa_service.QA_MESSAGES == EXPECTED_MESSAGES
+
+
+@pytest.mark.parametrize("status", sorted(EXPECTED_MESSAGES))
+def test_fallback_messages_make_no_authenticity_claim(status):
+    # Uploaded documents are not verified, so messages must not describe them as such.
+    message = qa_service.QA_MESSAGES[status].lower()
+    for word in ("official", "verified", "authoritative", "uploaded"):
+        assert word not in message
 
 
 # --- Request validation -------------------------------------------------------

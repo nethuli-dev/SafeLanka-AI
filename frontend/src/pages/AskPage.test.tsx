@@ -37,12 +37,12 @@ const NOT_ANSWERED_RESPONSES: [Exclude<AskStatus, 'answered'>, string, string][]
   [
     'no_documents',
     'The knowledge base has no documents yet',
-    'The knowledge base is empty. Upload official documents before asking questions.',
+    'No documents are available in the knowledge base yet.',
   ],
   [
     'no_relevant_evidence',
     'No relevant information found',
-    'No relevant information was found in the uploaded official documents.',
+    'No relevant information was found in the available documents.',
   ],
   [
     'evidence_too_large',
@@ -52,7 +52,7 @@ const NOT_ANSWERED_RESPONSES: [Exclude<AskStatus, 'answered'>, string, string][]
   [
     'insufficient_evidence',
     'Not enough information to answer',
-    'The uploaded official documents do not contain enough information to answer this question.',
+    'The available documents do not contain enough information to answer this question reliably.',
   ],
 ]
 
@@ -638,7 +638,7 @@ describe('AskPage', () => {
 
     it('announces a status without an answer', async () => {
       askQuestionMock.mockResolvedValue(
-        notAnswered('no_relevant_evidence', 'No relevant information was found in the uploaded official documents.'),
+        notAnswered('no_relevant_evidence', 'No relevant information was found in the available documents.'),
       )
       const { user, type, askButton } = setup()
 
@@ -647,7 +647,7 @@ describe('AskPage', () => {
 
       await waitFor(() =>
         expect(liveRegion()).toHaveTextContent(
-          'No answer given: No relevant information found. No relevant information was found in the uploaded official documents.',
+          'No answer given: No relevant information found. No relevant information was found in the available documents.',
         ),
       )
     })
