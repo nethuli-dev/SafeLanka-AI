@@ -22,11 +22,23 @@ def get_qdrant_url() -> str:
     return os.getenv("QDRANT_URL", "").strip() or DEFAULT_QDRANT_URL
 
 
+def get_qdrant_api_key() -> str | None:
+    """QDRANT_API_KEY from the environment, or None when unset or blank (local Qdrant needs none).
+
+    The key is never logged or included in error messages. qdrant-client sends
+    it in an "api-key" header, so use an https:// QDRANT_URL whenever the
+    connection leaves a private network.
+    """
+    return os.getenv("QDRANT_API_KEY", "").strip() or None
+
+
 def create_qdrant_client() -> QdrantClient:
-    return QdrantClient(
-        url=get_qdrant_url(),
-        timeout=QDRANT_TIMEOUT_SECONDS
-    )
+    settings = {"url": get_qdrant_url(), "timeout": QDRANT_TIMEOUT_SECONDS}
+    api_key = get_qdrant_api_key()
+    if api_key is not None:
+        # Only when configured: without a key the client is created exactly as before.
+        settings["api_key"] = api_key
+    return QdrantClient(**settings)
 
 
 client = create_qdrant_client()

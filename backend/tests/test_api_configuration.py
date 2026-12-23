@@ -87,7 +87,8 @@ def test_preflight_from_allowed_origin(origin):
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin  # echoed, never "*"
-    assert response.headers["access-control-allow-credentials"] == "true"
+    # Credentialed requests (cookies, HTTP authentication) are not allowed.
+    assert "access-control-allow-credentials" not in response.headers
     assert response.headers["access-control-max-age"] == "600"
     assert "Origin" in response.headers["vary"]
 
@@ -102,7 +103,7 @@ def test_preflight_allows_all_methods(method):
 
 
 def test_preflight_echoes_requested_headers():
-    # allow_headers=["*"] with credentials: the requested headers are echoed back.
+    # allow_headers=["*"] with explicit origins: the requested headers are echoed back.
     response = preflight(headers="Content-Type, Authorization, X-Request-ID")
 
     assert response.status_code == 200
@@ -145,7 +146,7 @@ def test_simple_request_from_allowed_origin(origin):
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin
-    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "access-control-allow-credentials" not in response.headers
     assert "Origin" in response.headers["vary"]
 
 
@@ -463,7 +464,8 @@ def test_app_uses_the_configured_cors_origins():
 
     # The test environment leaves CORS_ORIGINS blank, so the defaults apply.
     assert cors.kwargs["allow_origins"] == config.get_cors_origins() == ALLOWED_ORIGINS
-    assert cors.kwargs["allow_credentials"] is True
+    # The frontend sends no cookies or HTTP authentication.
+    assert cors.kwargs["allow_credentials"] is False
 
 
 @pytest.mark.parametrize("value", [None, "", "   ", " , ,"])
@@ -491,11 +493,43 @@ def test_cors_origins_support_multiple_values(monkeypatch):
 
 @pytest.mark.parametrize("value", ["*", "https://safelanka.example,*"])
 def test_cors_wildcard_is_rejected(monkeypatch, value):
-    # Credentials are allowed, so a wildcard would let any site call the API.
+    # Only listed sites may call the API from a browser; a wildcard would allow any site.
     monkeypatch.setenv("CORS_ORIGINS", value)
 
     with pytest.raises(ValueError, match="explicit origins"):
         config.get_cors_origins()
+
+
+@pytest.mark.parametrize("value", [
+    "safelanka.example",                      # no scheme
+    "ftp://safelanka.example",                # not http(s)
+    "https://safelanka.example/app",          # a path is not part of an origin
+    "https://safelanka.example?x=1",
+    "https://safelanka.example#top",
+    "https://user:secret@safelanka.example",  # credentials
+    "https://",                               # no host
+    "https://safelanka.example:99999",        # invalid port
+    "null",
+    "https://safelanka.example,not-an-origin",
+])
+def test_cors_origins_must_be_exact_origins(monkeypatch, value):
+    monkeypatch.setenv("CORS_ORIGINS", value)
+
+    with pytest.raises(ValueError, match="CORS_ORIGINS has 1 invalid entr") as caught:
+        config.get_cors_origins()
+    assert "secret" not in str(caught.value)  # entries are counted, never echoed
+
+
+def test_cors_origins_accept_a_production_frontend_and_local_development(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        "https://safelanka-ai.vercel.app,https://safelanka.example:8443,http://localhost:5173,http://[::1]:5173",
+    )
+
+    assert config.get_cors_origins() == [
+        "https://safelanka-ai.vercel.app", "https://safelanka.example:8443",
+        "http://localhost:5173", "http://[::1]:5173",
+    ]
 
 
 # Starts the app in a fresh interpreter (CORS is configured at import time),

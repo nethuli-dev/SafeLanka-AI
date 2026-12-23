@@ -70,6 +70,100 @@ def test_empty_variable_is_not_replaced_by_load_dotenv(tmp_path, monkeypatch):
     assert os.environ["ISOLATION_PROBE"] == ""
 
 
+# --- Production-only settings -------------------------------------------------
+
+# Values a developer's shell or backend/.env might hold. None is a real secret.
+HOSTILE_PRODUCTION_SETTINGS = {
+    "PUBLIC_DEPLOYMENT": "true",
+    "RATE_LIMIT_ENABLED": "true",
+    "RATE_LIMIT_WINDOW_SECONDS": "abc",
+    "RATE_LIMIT_ASK_REQUESTS": "0",
+    "RATE_LIMIT_SEARCH_REQUESTS": "-5",
+    "TRUSTED_PROXY_HOPS": "abc",
+    "QDRANT_API_KEY": "isolation-probe-not-a-real-key",
+}
+
+
+def test_every_production_setting_is_isolated():
+    assert set(HOSTILE_PRODUCTION_SETTINGS) == set(isolation.PRODUCTION_SETTINGS)
+    for name in isolation.PRODUCTION_SETTINGS:
+        assert isolation.TEST_ENVIRONMENT[name] == ""
+
+
+def test_production_settings_are_blank_in_tests():
+    from app.core.config import is_public_deployment
+    from app.core.rate_limit import load_rate_limit_settings
+
+    for name in isolation.PRODUCTION_SETTINGS:
+        assert os.environ[name] == "", name
+    assert is_public_deployment() is False
+    settings = load_rate_limit_settings(public_deployment=False)
+    assert settings.enabled is False
+    assert settings.window_seconds == 60
+    assert dict(settings.limits) == {"/api/ask": 10, "/api/search": 30}
+    assert settings.trusted_proxy_hops == 0
+    assert qdrant_client_module.get_qdrant_api_key() is None
+    # The shared app and Qdrant client were built from these values at import.
+    assert app.state.public_deployment is False
+    assert app.state.rate_limits.enabled is False
+    assert SHARED_QDRANT_CLIENT.init_options.get("api_key") is None
+    # Local development mode: upload and the Gemini diagnostic are registered.
+    paths = set(client.get("/openapi.json").json()["paths"])
+    assert {"/api/documents/upload", "/api/ai/test"} <= paths
+
+
+def test_apply_test_environment_blanks_production_settings():
+    environ = dict(HOSTILE_PRODUCTION_SETTINGS)
+
+    isolation.apply_test_environment(environ)
+
+    assert {name: environ[name] for name in isolation.PRODUCTION_SETTINGS} == dict.fromkeys(
+        isolation.PRODUCTION_SETTINGS, ""
+    )
+    isolation.check_test_environment(environ)
+
+
+def test_environment_check_reports_a_leaked_production_setting_by_name_only():
+    environ = dict(isolation.TEST_ENVIRONMENT, QDRANT_API_KEY="leaked-secret-value", PUBLIC_DEPLOYMENT="true")
+
+    with pytest.raises(RuntimeError, match="PUBLIC_DEPLOYMENT, QDRANT_API_KEY") as error:
+        isolation.check_test_environment(environ)
+
+    assert "leaked-secret-value" not in str(error.value)
+
+
+# Run in a separate pytest process, with the hostile values in its environment
+# from the start (as if set in the shell). Never includes the test below, so
+# the child cannot start another child.
+_CHILD_TESTS = (
+    "tests/test_isolation.py::test_production_settings_are_blank_in_tests",
+    "tests/test_ai.py::test_ai_test_success",
+)
+
+
+@pytest.mark.parametrize("hostile", [
+    {"PUBLIC_DEPLOYMENT": "true"},
+    {"TRUSTED_PROXY_HOPS": "abc"},
+    HOSTILE_PRODUCTION_SETTINGS,
+], ids=["public_deployment", "trusted_proxy_hops", "all_production_settings"])
+def test_suite_ignores_production_settings_from_the_outside_environment(hostile):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    environment = {**os.environ, **hostile, "PYTHONDONTWRITEBYTECODE": "1"}
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *_CHILD_TESTS],
+        cwd=Path(__file__).resolve().parents[1],
+        env=environment, capture_output=True, text=True, timeout=300,
+    )
+
+    assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-2000:]
+    assert "2 passed" in result.stdout
+    assert "isolation-probe-not-a-real-key" not in result.stdout + result.stderr
+
+
 # --- Network guard ------------------------------------------------------------
 
 def test_network_guard_is_installed():

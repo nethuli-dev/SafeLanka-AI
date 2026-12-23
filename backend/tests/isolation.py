@@ -17,12 +17,27 @@ import types
 # load_dotenv(override=False) never replaces a variable that already exists,
 # even an empty one, so backend/.env cannot restore real credentials.
 TEST_QDRANT_URL = "http://qdrant.test-isolation.invalid:6333"  # .invalid never resolves
+PRODUCTION_SETTINGS = (
+    "PUBLIC_DEPLOYMENT",
+    "RATE_LIMIT_ENABLED",
+    "RATE_LIMIT_WINDOW_SECONDS",
+    "RATE_LIMIT_ASK_REQUESTS",
+    "RATE_LIMIT_SEARCH_REQUESTS",
+    "TRUSTED_PROXY_HOPS",
+    "QDRANT_API_KEY",
+)
 TEST_ENVIRONMENT = {
     "GEMINI_API_KEY": "",   # empty = "not configured" for gemini_service
     "GEMINI_MODEL": "",
     "QDRANT_URL": TEST_QDRANT_URL,
     "HF_HUB_OFFLINE": "1",  # read by huggingface_hub at import time
     "CORS_ORIGINS": "",     # empty = the documented local development defaults
+    # Production-only settings. Empty = unset for app.core.config and
+    # app.core.rate_limit (local development defaults), so a value in the shell
+    # or in backend/.env (e.g. PUBLIC_DEPLOYMENT=true, a typo such as
+    # TRUSTED_PROXY_HOPS=abc, or a real QDRANT_API_KEY) never reaches the tests.
+    # Tests that need one set it with monkeypatch.
+    **{name: "" for name in PRODUCTION_SETTINGS},
 }
 
 
