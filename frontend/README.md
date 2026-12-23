@@ -12,7 +12,7 @@ The footer shows whether the backend answers `GET /health`. That only means the 
 
 ## Requirements
 
-- Node.js 22.13 or later, or Node.js 24 (the versions Vite, Vitest and jsdom all support). The project is developed on Node.js 24.
+- Node.js 22.22 or later 22.x, or Node.js 24 (`engines` in `package.json`: React Router needs 22.22 or later, and Vitest supports 22 and 24). The project is developed on Node.js 24.
 - The backend running locally (see "Getting Started" in the [root README](../README.md)).
 
 ## Setup and scripts
@@ -64,6 +64,27 @@ location / {
 ```
 
 Also set `VITE_API_BASE_URL` to the deployed backend before building, and add the deployed frontend origin to the backend's `CORS_ORIGINS`.
+
+**A production build checks `VITE_API_BASE_URL`.** `npm run build` stops with an error unless it is an `https://` URL of the deployed backend (no `http://`, no localhost, no user name or password, no query string). Without this, the built site would call `http://127.0.0.1:8000` on each visitor's own computer. The development server (`npm run dev`), `npm run preview` and the tests keep the local default. To build a local preview against a local backend, use `npx vite build --mode local-preview` (then `npm run preview`).
+
+### Vercel
+
+`vercel.json` (in this folder) sends every path that is not a built file to `index.html`, so `/search` and other routes work when opened or refreshed directly. Vercel serves real files (`/assets/...`, `favicon.svg`) first. Unknown paths show the app's "Page not found" page, with HTTP status 200.
+
+In the Vercel project:
+
+- **Root Directory:** `frontend`. The Vite preset then runs `npm run build` and serves `dist/`.
+- **Node.js version:** taken from `engines` in `package.json` (22.22+ or 24).
+- **Environment variables:** set `VITE_API_BASE_URL=https://<your backend>` for **both the Production and the Preview environments** (Project Settings → Environment Variables). Leave `VITE_ENABLE_DOCUMENT_UPLOAD` unset in both. Never add secrets: every `VITE_` value is built into the public JavaScript.
+- On the backend, add the Vercel address to `CORS_ORIGINS` and set `PUBLIC_DEPLOYMENT=true` (see "Public Deployment Settings" in the [root README](../README.md)). Preview deployments have their own addresses and are refused by CORS unless listed.
+
+**Why both environments need `VITE_API_BASE_URL`.** Vercel runs `npm run build` for preview deployments too, and that is a production-mode build, so the same check applies. If the variable is missing in Preview, every preview build stops with "VITE_API_BASE_URL is not set" (safe, but the preview is not created). The value is read at build time, so changing it needs a new deployment.
+
+**The value must be the backend's public HTTPS address.** The build refuses `http://` (an HTTPS site cannot call it), this-computer addresses (`localhost`, `*.localhost`, `127.x.x.x`, `0.0.0.0`, `[::1]`, `[::]`), user names or passwords, query strings and fragments. Use the address the visitor's browser can reach, e.g. `https://api.example.com`, without a trailing path.
+
+**Preview deployments and CORS.** A preview built with the production backend address still gets CORS errors unless its own address is in the backend's `CORS_ORIGINS`. Each preview has a different address, so either list the specific previews you want to test, or test previews against a separate backend. Do not use `*`; the backend refuses it.
+
+SafeLanka AI has **not been deployed to Vercel yet**; these are the settings the deployment is designed for.
 
 ## How pages behave
 
