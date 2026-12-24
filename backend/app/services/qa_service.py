@@ -1,7 +1,15 @@
 """Answer a question from the knowledge base (RAG orchestration).
 
-Flow: retrieve_chunks -> prepare_rag_request -> generate_text ->
-validate_citations -> result.
+Flow: [translate_query_to_english] -> retrieve_chunks -> prepare_rag_request
+-> generate_text -> validate_citations -> result.
+
+Languages: when the caller passes ``language`` ("en", "si" or "ta") and the
+question contains Sinhala or Tamil script, an English translation of the
+question is used for retrieval only (the knowledge base is English); the
+original question is always the one sent to Gemini for the answer, with a rule
+to answer in ``language``. If translation fails, retrieval uses the original
+question. Without ``language`` the flow is exactly as before (no translation,
+unchanged system instruction).
 
 Gemini is called only when preparation is "ready"; every other outcome returns
 a fixed message, never a generated or invented answer. Errors from the
@@ -17,8 +25,10 @@ from typing import Literal
 
 from app.services.citation_service import CitationStatus, validate_citations
 from app.services.gemini_service import generate_text
+from app.services.query_translation import detect_source_script, translate_query_to_english
 from app.services.rag_service import (
     DEFAULT_CONTEXT_MAX_CHARS,
+    AnswerLanguage,
     is_not_found_answer,
     prepare_rag_request,
 )
@@ -75,6 +85,12 @@ class QAResult:
     citation_status: CitationStatus | None = None
     cited_source_ids: tuple[int, ...] = ()
     invalid_citations: tuple[str, ...] = ()
+    # Language of ``answer``: "en" for the fixed messages above; for a generated
+    # answer, the language the caller asked for, or None if it asked for none
+    # (Gemini then follows the question's language, as before).
+    answer_language: AnswerLanguage | None = "en"
+    # True if retrieval searched with an English translation of the question.
+    query_translated: bool = False
 
 
 def _sources_sent_to_gemini(
@@ -93,9 +109,10 @@ def _sources_sent_to_gemini(
     )
 
 
-def _not_answered(status: QAStatus, model: str | None = None) -> QAResult:
+def _not_answered(status: QAStatus, model: str | None = None, query_translated: bool = False) -> QAResult:
     logger.info("RAG question not answered: status=%s", status)
-    return QAResult(answer=QA_MESSAGES[status], status=status, model=model)
+    return QAResult(answer=QA_MESSAGES[status], status=status, model=model,
+                    answer_language="en", query_translated=query_translated)
 
 
 def answer_question(
@@ -103,23 +120,39 @@ def answer_question(
     top_k: int = 5,
     min_score: float | None = None,
     max_context_chars: int = DEFAULT_CONTEXT_MAX_CHARS,
+    language: AnswerLanguage | None = None,
 ) -> QAResult:
     """Retrieve evidence, ask Gemini when there is evidence, and return the result.
+
+    ``language`` is the answer language the user chose, or None (see module docstring).
 
     Blocking (embedding model, Qdrant, Gemini): from async code, run it with
     ``fastapi.concurrency.run_in_threadpool``.
     """
-    retrieval = retrieve_chunks(question, top_k=top_k, min_score=min_score)
-    if retrieval.status == "collection_missing":
-        return _not_answered("no_documents")
+    retrieval_question = question
+    query_translated = False
+    if language is not None:
+        source_script = detect_source_script(question)
+        if source_script is not None:  # English-only text never costs a translation call
+            translation = translate_query_to_english(question.strip(), source_script)
+            if translation.text is not None:
+                retrieval_question = translation.text
+                query_translated = True
 
-    preparation = prepare_rag_request(
-        retrieval.question, retrieval.chunks, max_chars=max_context_chars
-    )
+    retrieval = retrieve_chunks(retrieval_question, top_k=top_k, min_score=min_score)
+    if retrieval.status == "collection_missing":
+        return _not_answered("no_documents", query_translated=query_translated)
+
+    # The answer is always generated from the user's own question.
+    answer_question_text = question.strip() if query_translated else retrieval.question
+    preparation_options = {"max_chars": max_context_chars}
+    if language is not None:
+        preparation_options["answer_language"] = language
+    preparation = prepare_rag_request(answer_question_text, retrieval.chunks, **preparation_options)
     if preparation.status == "no_sources":
-        return _not_answered("no_relevant_evidence")
+        return _not_answered("no_relevant_evidence", query_translated=query_translated)
     if preparation.status == "no_sources_fit":
-        return _not_answered("evidence_too_large")
+        return _not_answered("evidence_too_large", query_translated=query_translated)
 
     result = generate_text(
         preparation.prompt,
@@ -128,7 +161,7 @@ def answer_question(
     )
 
     if is_not_found_answer(result.text):
-        return _not_answered("insufficient_evidence", model=result.model)
+        return _not_answered("insufficient_evidence", model=result.model, query_translated=query_translated)
 
     sources = _sources_sent_to_gemini(retrieval.chunks, preparation.included_source_ids)
     # Check against the exact IDs sent to Gemini (may have gaps), never 1..N.
@@ -149,4 +182,6 @@ def answer_question(
         citation_status=citations.status,
         cited_source_ids=citations.cited_source_ids,
         invalid_citations=citations.invalid_citations,
+        answer_language=language,
+        query_translated=query_translated,
     )

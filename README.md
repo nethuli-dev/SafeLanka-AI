@@ -97,10 +97,10 @@ The React frontend calls the backend for questions (`/api/ask`), passage search 
 | Category         | Technology                       |
 | ---------------- | -------------------------------- |
 | Frontend         | React, TypeScript, Vite, Tailwind CSS, React Router, Axios |
-| Backend          | Python, FastAPI                  |
+| Backend          | Python 3.12, FastAPI             |
 | AI Generation    | Google Gemini (`google-genai`)   |
 | Vector Database  | Qdrant                           |
-| Embedding Model  | `intfloat/multilingual-e5-small` |
+| Embedding Model  | `intfloat/multilingual-e5-small` (runs on PyTorch; the CPU-only build in production) |
 | PDF Processing   | PyMuPDF                          |
 | Data Validation  | Pydantic                         |
 | Testing          | Pytest (backend), Vitest and React Testing Library (frontend) |
@@ -163,6 +163,12 @@ The React frontend calls the backend for questions (`/api/ask`), passage search 
 - Keyboard and screen-reader support: skip link, visible focus, focus moved to the page heading on navigation, and short live announcements.
 - Responsive layout for mobile, tablet and desktop.
 
+### 8. English, Sinhala and Tamil
+
+- A language selector switches the whole interface between English, Sinhala and Tamil.
+- Answers are requested in the selected language. Sinhala and Tamil questions are translated to English only for searching the (mostly English) documents; the answer is generated from the original question.
+- **The Sinhala and Tamil interface texts are machine-assisted translations. Native speakers have not reviewed them yet**, and the pages say so. AI answers in these languages are not reviewed either. See [the translation review list](docs/translation-review.md).
+
 ## 📂 Project Structure
 
 ```text
@@ -177,10 +183,12 @@ SafeLanka-AI/
 │   │   │                 # RAG prompt, Gemini, citation checking and question answering
 │   │   └── main.py
 │   │
+│   ├── scripts/          # prepare_production.py: production build checks and model download
 │   ├── tests/            # Pytest suite (Gemini, Qdrant and model downloads are mocked or blocked)
 │   ├── .env.example      # Backend settings template (copy to backend/.env)
-│   ├── requirements.txt
-│   ├── requirements-dev.txt
+│   ├── requirements.txt         # Packages for local development
+│   ├── requirements-render.txt  # Exact production packages (Linux, CPU-only PyTorch)
+│   ├── requirements-dev.txt     # requirements.txt plus the test tools
 │   └── pytest.ini
 │
 ├── frontend/
@@ -192,7 +200,8 @@ SafeLanka-AI/
 │   └── package.json
 │
 ├── sample_documents/
-├── docs/
+├── docs/                 # Translation review list
+├── .python-version       # Python version used in production
 ├── docker-compose.yml
 ├── .gitignore
 └── README.md
@@ -460,7 +469,7 @@ The backend upload endpoint has **no authentication yet**: anyone who can reach 
 
 ## 🌐 Public Deployment Settings (backend)
 
-Set these in the backend host's environment (for example Render's environment variables), never in `VITE_` variables. Invalid values stop the server at startup; they are never silently replaced by defaults.
+Set these in the backend host's environment (for example Render's environment variables), never in `VITE_` variables. Invalid values stop the server at startup; they are never silently replaced by defaults. With `PUBLIC_DEPLOYMENT=true`, the server also refuses to start if `CORS_ORIGINS` or `QDRANT_URL` is unset, because their defaults only reach the local computer.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -482,13 +491,33 @@ Over the limit, the API answers **HTTP 429** with a `Retry-After` header (second
 
 ### Running the backend on Render (planned)
 
-SafeLanka AI has **not been deployed to Render yet**. These are the settings the deployment is designed for; the build configuration (Python version pin, CPU-only PyTorch, downloading the embedding model at build time) is not in the repository yet.
+SafeLanka AI has **not been deployed to Render yet**. The build and start commands below were tested in a local Linux container, not on Render itself.
 
-Run the backend (root directory `backend`, Python 3.12) with exactly this start command:
+Create a Render **Web Service** from this repository with these settings:
 
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers
-```
+| Setting | Value |
+| --- | --- |
+| Language | Python 3 |
+| Root Directory | `backend` |
+| Build Command | `pip install -r requirements-render.txt && python -m scripts.prepare_production` |
+| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers` |
+| Health Check Path | `/health` |
+| Instance memory | 2 GB (see Memory below) |
+
+**What the build does**
+
+1. **Python 3.12.** The version is pinned to 3.12.16 in `.python-version` at the top of the repository, which Render reads. Also set the `PYTHON_VERSION` variable below: it takes priority, so the version is right even if the file is not picked up. Without a pin, Render uses a newer Python that this project has not been tested with.
+2. **CPU-only PyTorch.** `requirements-render.txt` installs the official `torch==2.15.0+cpu` build. The normal Linux build also downloads several gigabytes of graphics-card (CUDA) software that this app never uses. All other packages have the same versions as in local development.
+3. **The embedding model.** `scripts/prepare_production.py` downloads one fixed version of `intfloat/multilingual-e5-small` into `backend/.model/`, inside the project folder that Render deploys. The running app loads that copy without contacting Hugging Face, so the first visitor does not wait for a download.
+4. **Checks.** The same script stops the build if Python is not 3.12, if PyTorch is not CPU-only, or if the model does not load and return 384 numbers per text. A failed build leaves the previous version running.
+
+The model is still loaded into memory at the first question or search after each start, so that one request takes some seconds longer.
+
+**After the first deploy**, ask a question and look at the Render logs. The message "The embedding model was not prepared during the build" means the prepared copy did not reach the running service.
+
+`requirements-render.txt` is for Linux only. On your own computer, keep using `requirements.txt`. After changing a package there, regenerate the production file (the command is at the top of it); a test fails if the two disagree.
+
+**About the start command**
 
 - **`--workers 1`** is required. The rate limiter counts requests in the memory of one process, so each extra worker would allow the full rate again. Without the flag, uvicorn takes its worker count from the `WEB_CONCURRENCY` environment variable if the host sets one, so the count must be stated explicitly. Keep the service at one instance as well.
 - **`--no-proxy-headers`** stops uvicorn from replacing the connection address with a value from `X-Forwarded-For`. Clients can write that header themselves, so the app reads it only through `TRUSTED_PROXY_HOPS` (counted from the right, where entries are added by proxies, not by the client). Do not set `FORWARDED_ALLOW_IPS`.
@@ -499,6 +528,7 @@ uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers
 
 | Variable | Production value |
 | --- | --- |
+| `PYTHON_VERSION` | `3.12.16` (the same as `.python-version`) |
 | `PUBLIC_DEPLOYMENT` | `true` |
 | `CORS_ORIGINS` | The Vercel production address, e.g. `https://your-app.vercel.app` |
 | `QDRANT_URL` | The hosted Qdrant (e.g. Qdrant Cloud) `https://` address |
@@ -508,14 +538,32 @@ uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers
 | `TRUSTED_PROXY_HOPS` | `1` (provisional, see above) |
 | `RATE_LIMIT_*` | Optional; leave unset for the defaults above |
 
-**Memory.** Loading the embedding model (`intfloat/multilingual-e5-small`, about 450 MB of weights) with PyTorch on the CPU was measured locally at about **720 MiB** after loading and **860 MiB at peak** while embedding a batch of 32 passages (macOS, Python 3.12, PyTorch 2.15; Linux figures may differ somewhat). That is the model alone, before the web server and request handling. A 512 MB instance is not enough; plan for **at least 1 GB, and preferably 2 GB**, of memory.
+**Memory.** Loading the embedding model (`intfloat/multilingual-e5-small`, about 450 MB of weights) with PyTorch on the CPU was measured locally at about **720 MiB** after loading and **860 MiB at peak** while embedding a batch of 32 passages (macOS, Python 3.12, PyTorch 2.15; Linux figures may differ somewhat). That is the model alone. The whole server, installed from `requirements-render.txt` in a Linux x86-64 container (emulated on a Mac, so the figure may differ on Render), used about **1.1 GB** after its first search. A 512 MB or 1 GB instance is not enough; plan for **2 GB** of memory.
+
+### Knowledge base on Qdrant Cloud (planned)
+
+1. Create a cluster on [Qdrant Cloud](https://cloud.qdrant.io/) and an API key for it.
+2. Set `QDRANT_URL` (the `https://` cluster address) and `QDRANT_API_KEY` in Render. The app uses the collection `safelanka_knowledge` (384 dimensions, cosine similarity) and creates it when the first document is uploaded.
+3. **Load the documents from your own computer.** Uploads are switched off on the public server, so a new cluster stays empty and every question gets "No documents are available" until you do this. Run the backend locally with `QDRANT_URL` and `QDRANT_API_KEY` set to the cloud cluster, upload the PDFs, then change the settings back. Everything uploaded this way becomes visible to the public site.
+
+### Running the frontend on Vercel (planned)
+
+Set the project's root directory to `frontend`, and set this variable for both Production and Preview:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_BASE_URL` | The Render backend's `https://` address. The build stops if it is missing or not `https://`. |
+| `VITE_ENABLE_DOCUMENT_UPLOAD` | Leave unset. |
+
+Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the [frontend README](frontend/README.md#vercel).
 
 ## 🚧 Current Limitations
 
 - No authentication or access control yet (Phase 5H).
 - No way to list, delete or download uploaded documents.
 - Scanned (image-only) PDFs are not supported yet (Phase 5F).
-- The interface is in English; questions can be asked in Sinhala or Tamil, but full multilingual support is planned (Phase 5C).
+- The Sinhala and Tamil interface texts are machine-assisted and have not been reviewed by native speakers. AI answers in Sinhala and Tamil are not reviewed, and may be based on English documents.
+- Not deployed yet; the Render, Vercel and Qdrant Cloud settings have not been tested on those services.
 - No live weather or disaster warnings (Phase 5D); SafeLanka AI does not issue alerts.
 - Answers are returned in full, not streamed (Phase 5G).
 
@@ -540,7 +588,7 @@ The long-term goal is to develop SafeLanka AI into a reliable, accessible disast
 Potential future improvements include:
 
 - Real-time disaster and weather alert integration.
-- Sinhala, Tamil, and English conversational support.
+- Native-speaker review of the Sinhala and Tamil translations.
 - Location-aware disaster preparedness guidance.
 - Improved evidence retrieval and source verification.
 - Mobile-friendly and accessible user experiences.
@@ -548,11 +596,11 @@ Potential future improvements include:
 
 ### Planned Roadmap (Phase 5)
 
-None of these are implemented yet:
+Not implemented yet, except where noted:
 
 - **5A** – Retrieval quality: hybrid search and reranking.
 - **5B** – Evidence sufficiency and confidence.
-- **5C** – Sinhala, Tamil and English support.
+- **5C** – Sinhala, Tamil and English support. _Implemented; the translations still need native-speaker review._
 - **5D** – Live weather and disaster warnings.
 - **5E** – Disaster-specific preparedness and location filtering.
 - **5F** – OCR and scanned PDF support.

@@ -1,25 +1,27 @@
 import { CircleCheck, CircleMinus, FileText, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 
 import type { CitationStatus } from '../../api/types'
+import type { Messages } from '../../i18n/messages'
+import { useI18n } from '../../i18n/useI18n'
 import { cn } from '../../lib/cn'
 import type { DisplaySource } from '../../lib/sources'
 
 /** Most unmatched references listed by text; the rest are counted. */
 const MAX_UNMATCHED_SHOWN = 10
 
-/** Citation check results (backend citation_service), summarised for the source list. */
-const CITATION_CHECK: Record<CitationStatus, { label: string; icon: LucideIcon }> = {
-  valid: { label: 'All references in the answer match a source below', icon: CircleCheck },
-  partially_valid: { label: 'Some references in the answer do not match any source below', icon: TriangleAlert },
-  invalid: { label: 'No reference in the answer matches a source below', icon: TriangleAlert },
-  missing: { label: 'The answer does not refer to any source below', icon: TriangleAlert },
+/** Icons for the citation check results (backend citation_service); their text is in the dictionary. */
+const CITATION_CHECK_ICONS: Record<CitationStatus, LucideIcon> = {
+  valid: CircleCheck,
+  partially_valid: TriangleAlert,
+  invalid: TriangleAlert,
+  missing: TriangleAlert,
 }
-const CITATION_CHECK_UNAVAILABLE = { label: 'The citation check result is not available', icon: Info }
 
-function sourceLabel(source: DisplaySource): string {
+/** "Source n: file, page p". The file name is never translated. */
+function sourceLabel(source: DisplaySource, messages: Messages): string {
   return source.pageNumber === null
-    ? `Source ${source.sourceId}: ${source.filename}`
-    : `Source ${source.sourceId}: ${source.filename}, page ${source.pageNumber}`
+    ? messages.sources.sourceName(source.sourceId, source.filename)
+    : messages.sources.sourceNameWithPage(source.sourceId, source.filename, source.pageNumber)
 }
 
 /** Move to a source card: scroll it into view and focus it (it has tabIndex -1). */
@@ -33,10 +35,11 @@ function showSourceCard(cardId: string) {
 
 /** A verified [n] reference in the answer, linking to its source card. */
 export function CitationLink({ source, text, cardId }: { source: DisplaySource; text: string; cardId: string }) {
+  const { messages } = useI18n()
   return (
     <a
       href={`#${cardId}`}
-      aria-label={sourceLabel(source)}
+      aria-label={sourceLabel(source, messages)}
       onClick={(event) => {
         event.preventDefault()
         showSourceCard(cardId)
@@ -55,9 +58,12 @@ function CitationCheck({
   status: CitationStatus | null
   unmatched: string[]
 }) {
+  const { messages } = useI18n()
+  const t = messages.sources
   // Own keys only: a status such as "constructor" must not match Object.prototype.
-  const check = status !== null && Object.hasOwn(CITATION_CHECK, status) ? CITATION_CHECK[status] : CITATION_CHECK_UNAVAILABLE
-  const Icon = check.icon
+  const known = status !== null && Object.hasOwn(CITATION_CHECK_ICONS, status)
+  const Icon = known ? CITATION_CHECK_ICONS[status] : Info
+  const label = known ? t.check[status] : t.check.unavailable
   const shown = unmatched.slice(0, MAX_UNMATCHED_SHOWN)
   const more = unmatched.length - shown.length
 
@@ -66,36 +72,35 @@ function CitationCheck({
       <p className="flex items-start gap-2">
         <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-500" />
         <span>
-          <span className="font-medium">Citation check: </span>
-          {check.label}.
+          <span className="font-medium">{t.checkLabel}</span>
+          {label}.
         </span>
       </p>
       {shown.length > 0 && (
         <p className="pl-6 [overflow-wrap:anywhere]">
-          <span className="font-medium">Unmatched references: </span>
+          <span className="font-medium">{t.unmatchedLabel}</span>
           {shown.join(', ')}
-          {more > 0 && ` and ${more} more`}
+          {more > 0 && t.andMore(more)}
         </p>
       )}
-      <p className="pl-6 text-slate-500">
-        A matching reference shows which passage a statement is based on. It does not prove that the answer is correct
-        or complete.
-      </p>
+      <p className="pl-6 text-slate-500">{t.checkDisclaimer}</p>
     </div>
   )
 }
 
 function SourceCard({ source, cardId }: { source: DisplaySource; cardId: string }) {
+  const { messages } = useI18n()
+  const t = messages.sources
   return (
     <li
       id={cardId}
       tabIndex={-1}
       // Read when a reference in the answer moves focus here.
-      aria-label={`${sourceLabel(source)}, ${source.cited ? 'cited in answer' : 'not cited'}`}
-      className="scroll-mt-24 scroll-mb-6 rounded-lg border border-slate-200 bg-white p-4 focus:outline-2 focus:outline-offset-2 focus:outline-brand-600"
+      aria-label={`${sourceLabel(source, messages)}, ${source.cited ? t.citedState : t.notCitedState}`}
+      className="scroll-mt-24 scroll-mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-300 focus:outline-2 focus:outline-offset-2 focus:outline-brand-600"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+        <span className="rounded-md bg-navy-950 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-200">
           [{source.sourceId}]
         </span>
         <span
@@ -109,14 +114,14 @@ function SourceCard({ source, cardId }: { source: DisplaySource; cardId: string 
           ) : (
             <CircleMinus aria-hidden="true" className="size-3.5" />
           )}
-          {source.cited ? 'Cited in answer' : 'Not cited'}
+          {source.cited ? t.cited : t.notCited}
         </span>
       </div>
       <p className="mt-3 flex items-start gap-2 font-medium text-slate-900">
         <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" />
         <span className="[overflow-wrap:anywhere]">{source.filename}</span>
       </p>
-      {source.pageNumber !== null && <p className="mt-1 pl-6 text-sm text-slate-600">Page {source.pageNumber}</p>}
+      {source.pageNumber !== null && <p className="mt-1 pl-6 text-sm text-slate-600">{t.page(source.pageNumber)}</p>}
     </li>
   )
 }
@@ -141,23 +146,23 @@ interface SourceListProps {
  * already reports that the answer is ready.
  */
 export function SourceList({ sources, skipped, citationStatus, unmatched, hasLinks, cardId, headingId }: SourceListProps) {
+  const { messages } = useI18n()
+  const t = messages.sources
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold text-slate-900">
         <FileText aria-hidden="true" className="size-4 text-brand-700" />
         {/* One text node, so the accessible name is exactly "Sources (n)". */}
-        {sources.length > 0 ? `Sources (${sources.length})` : 'Sources'}
+        {sources.length > 0 ? t.headingWithCount(sources.length) : t.heading}
       </h3>
 
       {sources.length === 0 ? (
-        <p className="text-sm text-slate-700">
-          No source details were returned for this answer, so it cannot be checked against the documents.
-        </p>
+        <p className="text-sm text-slate-700">{t.none}</p>
       ) : (
         <>
           <p className="text-sm text-slate-600">
-            The AI was given these passages from the uploaded documents.
-            {hasLinks && ' Select a reference such as [1] in the answer to go to its source.'}
+            {/* One text node, as before: the hint is a second sentence of the same paragraph. */}
+            {hasLinks ? `${t.intro} ${t.linkHint}` : t.intro}
           </p>
           <CitationCheck status={citationStatus} unmatched={unmatched} />
           <ol role="list" className="grid gap-3 sm:grid-cols-2">
@@ -169,11 +174,7 @@ export function SourceList({ sources, skipped, citationStatus, unmatched, hasLin
       )}
 
       {skipped > 0 && (
-        <p className="text-sm text-slate-600">
-          {skipped === 1
-            ? '1 source could not be shown because its details were incomplete.'
-            : `${skipped} sources could not be shown because their details were incomplete.`}
-        </p>
+        <p className="text-sm text-slate-600">{t.skipped(skipped)}</p>
       )}
     </section>
   )

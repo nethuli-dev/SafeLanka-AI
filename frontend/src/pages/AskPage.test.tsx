@@ -132,8 +132,9 @@ describe('AskPage', () => {
       await user.click(askButton())
 
       expect(askQuestionMock).toHaveBeenCalledOnce()
+      // M4: the selected interface language (English by default) is sent as the answer language.
       expect(askQuestionMock).toHaveBeenCalledWith(
-        { question: 'What should I do when a flood warning is issued?' },
+        { question: 'What should I do when a flood warning is issued?', language: 'en' },
         expect.any(AbortSignal),
       )
     })
@@ -408,7 +409,7 @@ describe('AskPage', () => {
       expect(await screen.findByText(ANSWER_TEXT)).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       expect(askQuestionMock).toHaveBeenCalledTimes(2)
-      expect(askQuestionMock.mock.calls[1][0]).toEqual({ question: 'How do I purify drinking water?' })
+      expect(askQuestionMock.mock.calls[1][0]).toEqual({ question: 'How do I purify drinking water?', language: 'en' })
     })
   })
 

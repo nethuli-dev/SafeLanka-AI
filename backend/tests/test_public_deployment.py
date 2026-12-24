@@ -29,6 +29,9 @@ FRONTEND_ORIGIN = "http://localhost:5173"
 def environment(monkeypatch):
     for name in SETTINGS:
         monkeypatch.delenv(name, raising=False)
+    # A public deployment must name its frontend origin (it may not rely on the
+    # local default); QDRANT_URL is already set by the test isolation.
+    monkeypatch.setenv("CORS_ORIGINS", FRONTEND_ORIGIN)
     return monkeypatch
 
 
@@ -51,6 +54,64 @@ def route_paths(application) -> set[str]:
         for candidate in (router.routes if router is not None else [route]):
             paths.add(getattr(candidate, "path", None))
     return paths
+
+
+# --- Settings a public deployment must set explicitly -------------------------------
+
+@pytest.mark.parametrize("missing", [("CORS_ORIGINS",), ("QDRANT_URL",), ("CORS_ORIGINS", "QDRANT_URL")])
+@pytest.mark.parametrize("blank", [None, "", "   "])
+def test_public_deployment_refuses_to_start_on_local_defaults(environment, missing, blank):
+    # Without them the app would start, pass /health, and fail every browser
+    # request (CORS allows only localhost) and every question (Qdrant on localhost).
+    for name in missing:
+        if blank is None:
+            environment.delenv(name, raising=False)
+        else:
+            environment.setenv(name, blank)
+    environment.setenv("PUBLIC_DEPLOYMENT", "true")
+
+    with pytest.raises(ValueError) as error:
+        create_app()
+
+    message = str(error.value)
+    for name in ("CORS_ORIGINS", "QDRANT_URL"):
+        assert (name in message) == (name in missing)
+    assert "PUBLIC_DEPLOYMENT" in message
+
+
+def test_the_required_settings_error_never_echoes_values(environment):
+    environment.setenv("QDRANT_URL", "https://secret-cluster.example:6333")
+    environment.delenv("CORS_ORIGINS", raising=False)
+    environment.setenv("QDRANT_API_KEY", "not-a-real-key-123")
+    environment.setenv("PUBLIC_DEPLOYMENT", "true")
+
+    with pytest.raises(ValueError) as error:
+        create_app()
+
+    assert "secret-cluster" not in str(error.value)
+    assert "not-a-real-key-123" not in str(error.value)
+
+
+def test_local_development_still_starts_on_the_defaults(environment):
+    environment.delenv("CORS_ORIGINS", raising=False)
+    environment.delenv("QDRANT_URL", raising=False)
+
+    client = TestClient(create_app())
+
+    assert client.get("/health").status_code == 200
+    assert client.options(
+        "/api/ask", headers={"Origin": FRONTEND_ORIGIN, "Access-Control-Request-Method": "POST"},
+    ).headers.get("access-control-allow-origin") == FRONTEND_ORIGIN
+
+
+def test_public_deployment_starts_when_the_required_settings_are_set(environment):
+    client = build(environment, PUBLIC_DEPLOYMENT="true", CORS_ORIGINS="https://safelanka.example")
+
+    assert client.get("/health").status_code == 200
+    preflight = client.options(
+        "/api/ask", headers={"Origin": "https://safelanka.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert preflight.headers.get("access-control-allow-origin") == "https://safelanka.example"
 
 
 # --- PUBLIC_DEPLOYMENT -------------------------------------------------------------

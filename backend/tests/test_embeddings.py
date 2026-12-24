@@ -64,8 +64,13 @@ def install_sentence_transformer(monkeypatch, model_class):
 
 
 @pytest.fixture
-def real_loader(monkeypatch):
-    """Use the real (locked, cached) get_embedding_model with an empty cache."""
+def real_loader(monkeypatch, tmp_path):
+    """Use the real (locked, cached) get_embedding_model with an empty cache.
+
+    No prepared production model, even if this computer has one (test_production_build.py
+    covers that case).
+    """
+    monkeypatch.setattr(embedding_service, "PREPARED_MODEL_DIR", tmp_path / "not-prepared")
     monkeypatch.setattr(embedding_service, "get_embedding_model", REAL_GET_EMBEDDING_MODEL)
     REAL_GET_EMBEDDING_MODEL.cache_clear()
     yield REAL_GET_EMBEDDING_MODEL

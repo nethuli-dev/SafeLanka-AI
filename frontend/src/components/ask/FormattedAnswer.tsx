@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { useI18n } from '../../i18n/useI18n'
 import { splitCitations } from '../../lib/citations'
 import { formatAnswer } from '../../lib/formatAnswer'
 
@@ -26,10 +27,11 @@ function withCitations(text: string, citations: CitationLinks | undefined, keyPr
  * verified [n] references become links; every other character is kept as is.
  */
 export function FormattedAnswer({ text, citations }: { text: string; citations?: CitationLinks }) {
+  const { messages } = useI18n()
   const blocks = formatAnswer(text)
 
   if (blocks.length === 0) {
-    return <p className="text-slate-600">The answer was empty.</p>
+    return <p className="text-slate-600">{messages.answer.empty}</p>
   }
 
   return (

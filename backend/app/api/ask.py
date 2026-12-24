@@ -10,6 +10,7 @@ from app.services.gemini_service import (
 )
 from app.services.citation_service import CitationStatus
 from app.services.qa_service import QAStatus, answer_question
+from app.services.rag_service import AnswerLanguage
 from app.services.retrieval_service import RetrievalError
 
 
@@ -26,6 +27,17 @@ class AskRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=10)
     # Optional and off by default; same range the retrieval service accepts.
     min_score: float | None = Field(default=None, ge=-1.0, le=1.0)
+    # The language the answer must be written in. Omitted (or null): the
+    # behaviour before this field existed, i.e. no query translation and the
+    # answer follows the question's language. The web app always sends it.
+    language: AnswerLanguage | None = Field(
+        default=None,
+        description=(
+            "Answer language: en, si or ta. Sinhala or Tamil questions are translated to "
+            "English for searching the (English) knowledge base; the answer is generated "
+            "from the original question. Omit to keep the answer in the question's language."
+        ),
+    )
 
     @field_validator("question")
     @classmethod
@@ -62,6 +74,13 @@ class AskResponse(BaseModel):
     citation_status: CitationStatus | None
     cited_source_ids: list[int]
     invalid_citations: list[str]
+    # Language of ``answer``: "en" for the fixed (non-answered) messages; for an
+    # answered question, the requested language, or None if none was requested.
+    answer_language: AnswerLanguage | None
+    # True if the knowledge base was searched with an English translation of the
+    # question (machine-generated, unreviewed, never shown); False otherwise,
+    # including when translation failed and the original question was used.
+    query_translated: bool
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -73,6 +92,7 @@ async def ask_question(request: AskRequest):
             request.question,
             top_k=request.top_k,
             min_score=request.min_score,
+            language=request.language,
         )
     except RetrievalError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
@@ -108,4 +128,6 @@ async def ask_question(request: AskRequest):
         citation_status=result.citation_status,
         cited_source_ids=list(result.cited_source_ids),
         invalid_citations=list(result.invalid_citations),
+        answer_language=result.answer_language,
+        query_translated=result.query_translated,
     )

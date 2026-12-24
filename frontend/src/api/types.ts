@@ -13,12 +13,21 @@ export const TOP_K_MIN = 1
 export const TOP_K_MAX = 10
 export const TOP_K_DEFAULT = 5
 
+/** Answer languages accepted by the backend: English, Sinhala, Tamil. */
+export type AnswerLanguage = 'en' | 'si' | 'ta'
+
 export interface AskRequest {
   question: string
   /** 1–10, default 5. */
   top_k?: number
   /** -1 to 1; null or omitted disables score filtering (the default). */
   min_score?: number | null
+  /**
+   * The answer language. A Sinhala or Tamil question is translated to English
+   * for searching only; the answer is written from the original question.
+   * Omitted: the answer follows the question's language (older behaviour).
+   */
+  language?: AnswerLanguage
 }
 
 /** "answered" means Gemini produced an answer; every other status carries a fixed message. */
@@ -52,6 +61,15 @@ export interface AskResponse {
   cited_source_ids: number[]
   /** Exact text of citations that did not match any source, e.g. "[7]". */
   invalid_citations: string[]
+  /**
+   * The language the backend asked Gemini to answer in: "en" for the fixed
+   * messages, null when no language was sent. It is not a check of the text,
+   * so the model may still have answered in another language. Optional:
+   * older backends do not send it, so treat it as untrusted input.
+   */
+  answer_language?: AnswerLanguage | null
+  /** True only if the search used an English translation of the question. */
+  query_translated?: boolean
 }
 
 // --- /api/search (backend/app/api/search.py) ------------------------------------

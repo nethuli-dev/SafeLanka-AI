@@ -53,6 +53,45 @@ numbered list.
 the evidence itself states its date and that it applies.
 """
 
+AnswerLanguage = Literal["en", "si", "ta"]
+ANSWER_LANGUAGE_NAMES: dict[str, str] = {"en": "English", "si": "Sinhala", "ta": "Tamil"}
+
+
+def answer_language_rule(language: AnswerLanguage) -> str:
+    """The extra system rule for an answer language chosen by the user.
+
+    Appended to RAG_SYSTEM_INSTRUCTION (never placed in the prompt, which holds
+    untrusted data). It replaces rule 6 only; every other rule still applies.
+    """
+    if language not in ANSWER_LANGUAGE_NAMES:
+        raise ValueError("language must be one of en, si, ta.")
+    name = ANSWER_LANGUAGE_NAMES[language]
+    rule = (
+        f"9. The user has chosen {name}. Write the whole answer in {name}, whatever "
+        "language the question or the evidence is written in; this replaces rule 6. "
+        "Keep every citation exactly as [n], with the same source_id digits. Keep "
+        "document file names exactly as they appear in the evidence. If the evidence "
+        f"is insufficient, still reply with exactly {NOT_FOUND_SENTINEL} (in English, "
+        "untranslated) and nothing else."
+    )
+    if language != "en":
+        rule += (
+            f" The evidence may be in English: give its meaning faithfully in {name}, "
+            "add nothing that the evidence does not state, and keep the English term in "
+            f"brackets when a technical term has no common {name} equivalent. Do not "
+            f"describe your answer as an official, verified or reviewed {name} version "
+            "of the source documents."
+        )
+    return rule
+
+
+def build_system_instruction(answer_language: AnswerLanguage | None = None) -> str:
+    """RAG_SYSTEM_INSTRUCTION, plus the answer-language rule when a language is chosen."""
+    if answer_language is None:
+        return RAG_SYSTEM_INSTRUCTION
+    return RAG_SYSTEM_INSTRUCTION + answer_language_rule(answer_language) + "\n"
+
+
 RAGPreparationStatus = Literal["ready", "no_sources", "no_sources_fit"]
 
 
@@ -178,23 +217,31 @@ def prepare_rag_request(
     question: str,
     chunks: list[RetrievedChunk],
     max_chars: int = DEFAULT_CONTEXT_MAX_CHARS,
+    answer_language: AnswerLanguage | None = None,
 ) -> RAGPreparation:
     """Build context and prompt, or report why Gemini should not be called.
+
+    ``answer_language`` (optional) adds the answer-language rule to the system
+    instruction; None keeps RAG_SYSTEM_INSTRUCTION exactly as it is.
 
     - ``no_sources``: nothing was retrieved.
     - ``no_sources_fit``: chunks exist but none fits within ``max_chars``.
     - ``ready``: ``prompt`` and ``system_instruction`` can be sent to Gemini.
     """
     rag_context = build_rag_context(chunks, max_chars)
+    system_instruction = build_system_instruction(answer_language)
 
     if not chunks:
-        return RAGPreparation(status="no_sources", context=rag_context)
+        return RAGPreparation(status="no_sources", context=rag_context,
+                              system_instruction=system_instruction)
     if rag_context.source_count == 0:
-        return RAGPreparation(status="no_sources_fit", context=rag_context)
+        return RAGPreparation(status="no_sources_fit", context=rag_context,
+                              system_instruction=system_instruction)
 
     return RAGPreparation(
         status="ready",
         context=rag_context,
+        system_instruction=system_instruction,
         prompt=build_rag_prompt(question, rag_context.context),
         included_source_ids=rag_context.included_source_ids,
     )

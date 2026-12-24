@@ -8,13 +8,21 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Notice } from '../components/ui/Notice'
 import { PageHeader } from '../components/ui/PageHeader'
+import { TranslationNotice } from '../components/ui/TranslationNotice'
 import { useCancelFocusReturn } from '../hooks/useCancelFocusReturn'
 import { useSearch } from '../hooks/useSearch'
+import { en } from '../i18n/messages/en'
+import { useI18n } from '../i18n/useI18n'
 import { cn } from '../lib/cn'
 import { isDocumentUploadEnabled } from '../lib/features'
 
-export const EMPTY_QUERY_MESSAGE = 'Please enter something to search for.'
+// English texts, kept for tests and other modules; the page shows the selected language.
+export const EMPTY_QUERY_MESSAGE = en.search.emptyError
+// A literal (not a call) for fast refresh; a test checks it equals en.search.tooLongError.
 export const QUERY_TOO_LONG_MESSAGE = `Please shorten your search to ${SEARCH_QUERY_MAX_LENGTH} characters or fewer.`
+
+/** Which input problem is shown: kept as a kind, so it follows a language change. */
+type InputError = 'empty' | 'tooLong'
 
 const RESULT_COUNTS = Array.from({ length: TOP_K_MAX - TOP_K_MIN + 1 }, (_, index) => TOP_K_MIN + index)
 
@@ -27,8 +35,10 @@ const RESULT_COUNTS = Array.from({ length: TOP_K_MAX - TOP_K_MIN + 1 }, (_, inde
 export function SearchPage() {
   const [query, setQuery] = useState('')
   const [topK, setTopK] = useState(TOP_K_DEFAULT)
-  const [inputError, setInputError] = useState<string | null>(null)
+  const [inputError, setInputError] = useState<InputError | null>(null)
   const { state, search, cancel, isLoading } = useSearch()
+  const { messages } = useI18n()
+  const t = messages.search
   const { submitRef, cancelFocusProps } = useCancelFocusReturn(isLoading)
   const queryId = useId()
   const hintId = useId()
@@ -45,12 +55,12 @@ export function SearchPage() {
 
     const trimmed = query.trim()
     if (!trimmed) {
-      setInputError(EMPTY_QUERY_MESSAGE)
+      setInputError('empty')
       return
     }
     // Same limit as the backend, counted on the text as typed (what the counter shows).
     if (tooLong) {
-      setInputError(QUERY_TOO_LONG_MESSAGE)
+      setInputError('tooLong')
       return
     }
     setInputError(null)
@@ -59,22 +69,19 @@ export function SearchPage() {
 
   return (
     <>
-      <title>Search documents · SafeLanka AI</title>
+      <title>{messages.common.pageTitle(t.pageTitle)}</title>
 
-      <PageHeader
-        title="Search the documents"
-        description="Find passages in the knowledge base. Search shows the documents' own text; it does not write an answer."
-      />
+      <PageHeader title={t.heading} description={t.description} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-6">
           <Card aria-labelledby={`${queryId}-label`}>
             <form noValidate role="search" aria-labelledby={`${queryId}-label`} onSubmit={handleSubmit}>
               <label id={`${queryId}-label`} htmlFor={queryId} className="block text-base font-semibold text-slate-900">
-                Search terms
+                {t.queryLabel}
               </label>
               <p id={hintId} className="mt-1 text-sm text-slate-600">
-                Words or a short phrase, for example “flood evacuation” or “landslide warning signs”.
+                {t.queryHint}
               </p>
 
               <input
@@ -96,7 +103,7 @@ export function SearchPage() {
                     ? 'border-red-500 focus:outline-red-600'
                     : 'border-slate-300 focus:outline-brand-600',
                 )}
-                placeholder="Type what you are looking for"
+                placeholder={t.placeholder}
               />
 
               <p
@@ -105,14 +112,14 @@ export function SearchPage() {
                 className={cn('mt-2 text-sm', tooLong ? 'font-medium text-red-700' : 'text-slate-500')}
               >
                 {tooLong
-                  ? `${length - SEARCH_QUERY_MAX_LENGTH} ${length - SEARCH_QUERY_MAX_LENGTH === 1 ? 'character' : 'characters'} over the ${SEARCH_QUERY_MAX_LENGTH}-character limit`
-                  : `${length} / ${SEARCH_QUERY_MAX_LENGTH} characters`}
+                  ? messages.common.charactersOver(length - SEARCH_QUERY_MAX_LENGTH, SEARCH_QUERY_MAX_LENGTH)
+                  : messages.common.charactersUsed(length, SEARCH_QUERY_MAX_LENGTH)}
               </p>
 
               <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <label htmlFor={topKId} className="block text-sm font-medium text-slate-800">
-                    Number of results
+                    {t.resultCountLabel}
                   </label>
                   <select
                     id={topKId}
@@ -133,7 +140,7 @@ export function SearchPage() {
                   {isLoading && (
                     <Button variant="secondary" onClick={cancel} {...cancelFocusProps}>
                       <X aria-hidden="true" className="size-4" />
-                      Cancel
+                      {messages.common.cancel}
                     </Button>
                   )}
                   {/* aria-disabled, not disabled: the button keeps keyboard focus while searching. */}
@@ -143,14 +150,14 @@ export function SearchPage() {
                     ) : (
                       <Search aria-hidden="true" className="size-4" />
                     )}
-                    {isLoading ? 'Searching…' : 'Search'}
+                    {isLoading ? t.submitting : t.submit}
                   </Button>
                 </div>
               </div>
 
               {inputError && (
                 <p id={inputErrorId} role="alert" className="mt-3 text-sm font-medium text-red-700">
-                  {inputError}
+                  {inputError === 'empty' ? t.emptyError : t.tooLongError(SEARCH_QUERY_MAX_LENGTH)}
                 </p>
               )}
             </form>
@@ -158,7 +165,7 @@ export function SearchPage() {
 
           <Card aria-labelledby="search-results-heading">
             <h2 id="search-results-heading" className="mb-4 text-base font-semibold text-slate-900">
-              Results
+              {t.resultsHeading}
             </h2>
             <SearchResultsPanel state={state} uploadEnabled={isDocumentUploadEnabled()} />
           </Card>
@@ -168,25 +175,26 @@ export function SearchPage() {
           <Card>
             <h2 id="search-how-heading" className="flex items-center gap-2 text-base font-semibold text-slate-900">
               <Info aria-hidden="true" className="size-5 text-brand-700" />
-              How search works
+              {t.howHeading}
             </h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
-              <li>Search finds passages in the knowledge base that are closest to your wording. The knowledge base is intended to contain trusted disaster-preparedness resources.</li>
-              <li>Results are numbered from the closest match. A higher place does not mean a passage is more accurate or up to date.</li>
+              <li>{t.how1}</li>
+              <li>{t.how2}</li>
               <li>
-                Search shows the documents’ own words. For a written answer with its sources,{' '}
+                {t.how3BeforeLink}
                 <Link to="/" className="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900">
-                  ask a question
+                  {t.how3Link}
                 </Link>
-                .
+                {t.how3AfterLink}
               </li>
             </ul>
           </Card>
 
-          <Notice tone="warning" title="In an emergency" announce={false}>
-            Follow instructions from the Disaster Management Centre and your local authorities. SafeLanka AI does not
-            issue live alerts.
+          <Notice tone="warning" title={messages.emergency.title} announce={false}>
+            {messages.emergency.body}
           </Notice>
+
+          <TranslationNotice />
         </aside>
       </div>
     </>

@@ -22,7 +22,7 @@ export function Button({ variant = 'primary', className, type = 'button', ...pro
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold',
+        'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold shadow-sm',
         'transition-colors disabled:cursor-not-allowed aria-disabled:cursor-not-allowed',
         VARIANT_CLASSES[variant],
         className,

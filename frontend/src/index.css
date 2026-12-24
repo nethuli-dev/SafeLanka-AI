@@ -3,10 +3,11 @@
 /*
  * SafeLanka AI design tokens.
  *
- * One brand colour (a deep, trustworthy teal-blue), slate neutrals from
- * Tailwind's default palette, and semantic colours used only for meaning:
- * amber = caution, red = error, emerald = success. White text on brand-700
- * or darker meets WCAG AA contrast.
+ * Dark navy frames the app (header, page banners, footer); the content people
+ * read (questions, answers, sources, notices) stays on light, high-contrast
+ * surfaces. Teal (brand) and cyan are the technology/preparedness accents;
+ * amber = caution, red = error only, emerald = success. White text on
+ * brand-700 or darker, and slate-300 or lighter on navy, meet WCAG AA.
  */
 @theme {
   --font-sans:
@@ -24,7 +25,13 @@
   --color-brand-800: #0a4a5f;
   --color-brand-900: #083c4d;
 
-  --radius-card: 0.75rem;
+  --color-navy-700: #1b3560;
+  --color-navy-800: #12264a;
+  --color-navy-900: #0b1b38;
+  --color-navy-950: #071229;
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 8px 24px -12px rgb(15 23 42 / 0.14);
 }
 
 @layer base {
@@ -42,6 +49,40 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand-600;
   }
+}
+
+@layer components {
+  /* Navy page banner: two soft, static glows (no motion). */
+  .hero-surface {
+    background-color: var(--color-navy-950);
+    background-image:
+      radial-gradient(48rem 18rem at 100% 0%, rgb(20 184 166 / 0.2), transparent 65%),
+      radial-gradient(36rem 14rem at 0% 100%, rgb(6 182 212 / 0.12), transparent 65%);
+  }
+}
+
+/*
+ * On navy surfaces the teal focus ring is too dark to see, so it turns cyan.
+ * Unlayered, so it wins over the base rule above.
+ */
+.on-dark :focus-visible {
+  outline-color: var(--color-cyan-300);
+}
+
+/*
+ * Sinhala and Tamil (<html lang="si|ta">, set by the language selector).
+ * Letter spacing can break the joined letter forms of these scripts, so it is
+ * removed; headings get more line height for their taller letters. Unlayered,
+ * so these win over the Tailwind utilities; English is unaffected.
+ */
+html:lang(si) :is(.tracking-tight, .tracking-wide),
+html:lang(ta) :is(.tracking-tight, .tracking-wide) {
+  letter-spacing: normal;
+}
+
+html:lang(si) :is(h1, h2, h3),
+html:lang(ta) :is(h1, h2, h3) {
+  line-height: 1.45;
 }
 
 @media (prefers-reduced-motion: reduce) {

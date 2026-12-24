@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { askQuestion } from '../api/ask'
 import { toApiError, type ApiError } from '../api/errors'
-import type { AskResponse } from '../api/types'
+import type { AnswerLanguage, AskResponse } from '../api/types'
 
 /** Where the current question is in its round trip to POST /api/ask. */
 export type AskState =
   | { phase: 'idle' }
   | { phase: 'loading'; question: string }
-  | { phase: 'success'; question: string; response: AskResponse }
+  /** `language`: the answer language that was requested, if any. */
+  | { phase: 'success'; question: string; response: AskResponse; language?: AnswerLanguage }
   | { phase: 'error'; question: string; error: ApiError }
   /** The user stopped the request; not an error. */
   | { phase: 'cancelled' }
@@ -31,7 +32,11 @@ export function useAskQuestion() {
     }
   }, [])
 
-  const ask = useCallback(async (question: string) => {
+  /**
+   * Ask `question`. `language` is sent as the requested answer language; it is
+   * read once here, so changing the interface language later never re-sends.
+   */
+  const ask = useCallback(async (question: string, language?: AnswerLanguage) => {
     // A ref, not state: it is updated synchronously, so a double click or a
     // second submit before the next render cannot start another request.
     if (controllerRef.current) return
@@ -41,9 +46,9 @@ export function useAskQuestion() {
     setState({ phase: 'loading', question })
 
     try {
-      const response = await askQuestion({ question }, controller.signal)
+      const response = await askQuestion(language ? { question, language } : { question }, controller.signal)
       if (!controller.signal.aborted) {
-        setState({ phase: 'success', question, response })
+        setState({ phase: 'success', question, response, ...(language ? { language } : {}) })
       }
     } catch (error) {
       // Aborted by cancel() (which already updated the state) or by leaving the page.

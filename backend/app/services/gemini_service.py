@@ -85,9 +85,16 @@ def _get_client(api_key: str) -> genai.Client:
     )
 
 
+# Accepted values for generate_text(thinking_level=...), as named by the SDK's
+# ThinkingLevel enum. Which levels a model accepts is decided by the API.
+THINKING_LEVELS = ("MINIMAL", "LOW", "MEDIUM", "HIGH")
+
+
 def _build_generation_config(
     system_instruction: str | None,
     temperature: float | None,
+    thinking_level: str | None = None,
+    timeout_ms: int | None = None,
 ) -> genai_types.GenerateContentConfig | None:
     """Return a config holding only the settings that were provided, or None."""
     config_fields = {}
@@ -95,6 +102,13 @@ def _build_generation_config(
         config_fields["system_instruction"] = system_instruction.strip()
     if temperature is not None:  # 0.0 is a valid temperature
         config_fields["temperature"] = temperature
+    if thinking_level is not None:
+        config_fields["thinking_config"] = genai_types.ThinkingConfig(
+            thinking_level=genai_types.ThinkingLevel(thinking_level)
+        )
+    if timeout_ms is not None:
+        # Per-request override of the client's GEMINI_TIMEOUT_MS (SDK unit: ms).
+        config_fields["http_options"] = genai_types.HttpOptions(timeout=timeout_ms)
     if not config_fields:
         return None
     return genai_types.GenerateContentConfig(**config_fields)
@@ -105,6 +119,8 @@ def generate_text(
     *,
     system_instruction: str | None = None,
     temperature: float | None = None,
+    thinking_level: str | None = None,
+    timeout_ms: int | None = None,
 ) -> GeminiResult:
     """Send ``prompt`` to Gemini and return the generated text.
 
@@ -113,12 +129,22 @@ def generate_text(
     consistent) are optional. When neither is given, no ``config`` is sent and
     the request is the same as before these options existed.
 
+    ``thinking_level`` (one of THINKING_LEVELS) limits the model's internal
+    reasoning, and ``timeout_ms`` replaces the default GEMINI_TIMEOUT_MS for
+    this request only. Both are optional and sent only when given.
+
     This is a blocking call: from async code, run it with
     ``fastapi.concurrency.run_in_threadpool``.
     """
     cleaned_prompt = (prompt or "").strip()
     if not cleaned_prompt:
         raise ValueError("Prompt must not be empty.")
+    if thinking_level is not None and thinking_level not in THINKING_LEVELS:
+        raise ValueError(f"thinking_level must be one of {', '.join(THINKING_LEVELS)}.")
+    if timeout_ms is not None and (
+        isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int) or timeout_ms < 1
+    ):
+        raise ValueError("timeout_ms must be a positive whole number of milliseconds.")
 
     api_key = _get_api_key()
     if not api_key:
@@ -133,7 +159,7 @@ def generate_text(
         )
 
     request = {"model": model, "contents": cleaned_prompt}
-    config = _build_generation_config(system_instruction, temperature)
+    config = _build_generation_config(system_instruction, temperature, thinking_level, timeout_ms)
     if config is not None:
         request["config"] = config
 
@@ -159,7 +185,7 @@ def generate_text(
     except _TIMEOUT_ERRORS as error:
         logger.error(
             "Gemini request timed out after %ss: %s model=%s",
-            GEMINI_TIMEOUT_MS / 1000, type(error).__name__, model,
+            (timeout_ms or GEMINI_TIMEOUT_MS) / 1000, type(error).__name__, model,
         )
         raise GeminiServiceError(
             "The Gemini API request timed out. Please try again later.",

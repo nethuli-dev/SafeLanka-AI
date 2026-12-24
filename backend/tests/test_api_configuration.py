@@ -319,7 +319,19 @@ def test_ask_request_and_response_schemas():
     assert set(response["properties"]) == {
         "answer", "status", "sources", "source_ids", "model",
         "citation_status", "cited_source_ids", "invalid_citations",
+        "answer_language", "query_translated",
     }
+    assert set(request["properties"]) == {"question", "top_k", "min_score", "language"}
+    assert request["properties"]["language"]["anyOf"] == [
+        {"type": "string", "enum": ["en", "si", "ta"]}, {"type": "null"},
+    ]
+    assert "language" not in request["required"]  # optional; omitted = the previous behaviour
+    assert request["properties"]["language"].get("default") is None
+    assert "translated to English" in request["properties"]["language"]["description"]
+    assert response["properties"]["answer_language"]["anyOf"] == [
+        {"type": "string", "enum": ["en", "si", "ta"]}, {"type": "null"},
+    ]
+    assert response["properties"]["query_translated"]["type"] == "boolean"
     assert set(response["required"]) == set(response["properties"])
     assert response["properties"]["status"]["enum"] == [
         "answered", "no_documents", "no_relevant_evidence", "evidence_too_large", "insufficient_evidence",

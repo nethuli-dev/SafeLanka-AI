@@ -148,6 +148,8 @@ def test_full_pipeline_returns_cited_answer_with_source_metadata(rag):
         "citation_status": "valid",
         "cited_source_ids": [1, 2],
         "invalid_citations": [],
+        "answer_language": None,
+        "query_translated": False,
     }
 
 

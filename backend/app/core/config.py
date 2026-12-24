@@ -63,6 +63,23 @@ def is_public_deployment() -> bool:
     return parse_bool_setting("PUBLIC_DEPLOYMENT", default=False)
 
 
+# Settings whose built-in defaults only reach this computer (the local Vite
+# server and the local Docker Qdrant). On a public server those defaults would
+# start an app that passes /health but fails every browser request (CORS) and
+# every question and search (Qdrant), so they must be set explicitly.
+PUBLIC_REQUIRED_SETTINGS = ("CORS_ORIGINS", "QDRANT_URL")
+
+
+def require_public_deployment_settings() -> None:
+    """Raise ValueError naming every required setting that is unset or blank (never a value)."""
+    missing = [name for name in PUBLIC_REQUIRED_SETTINGS if not os.getenv(name, "").strip()]
+    if missing:
+        raise ValueError(
+            f"{', '.join(missing)} must be set when PUBLIC_DEPLOYMENT is true: "
+            "the defaults only reach this computer."
+        )
+
+
 def _is_origin(value: str) -> bool:
     """An exact browser origin: http(s)://host[:port], with no path, query, fragment or credentials."""
     try:

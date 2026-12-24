@@ -29,6 +29,7 @@ EVIDENCE_HEADER = "EVIDENCE (JSON array of sources):"
 RESPONSE_KEYS = {
     "answer", "status", "sources", "source_ids", "model",
     "citation_status", "cited_source_ids", "invalid_citations",
+    "answer_language", "query_translated",
 }
 SOURCE_KEYS = {"source_id", "filename", "page_number", "document_id", "cited"}
 EXPECTED_MESSAGES = {
@@ -129,6 +130,9 @@ def test_valid_question_returns_answer(pipeline):
     assert data["citation_status"] == "valid"
     assert data["cited_source_ids"] == [1, 2]
     assert data["invalid_citations"] == []
+    # No language requested: the answer follows the question; no translation.
+    assert data["answer_language"] is None
+    assert data["query_translated"] is False
     for source in data["sources"]:
         assert set(source) == SOURCE_KEYS  # no text, score, chunk_id or vectors
 

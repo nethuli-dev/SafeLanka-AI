@@ -1,5 +1,6 @@
 import axios from 'axios'
 
+import { en } from '../i18n/messages/en'
 import type { ApiErrorBody, ValidationIssue } from './types'
 
 /**
@@ -11,6 +12,13 @@ import type { ApiErrorBody, ValidationIssue } from './types'
  */
 export type ApiErrorKind = 'network' | 'timeout' | 'cancelled' | 'http' | 'unknown'
 
+/**
+ * Which fixed message an error carries, so the page can show it in the
+ * selected language (keys of the `errors` dictionary). "server_detail" means
+ * the message is the backend's own text for a client error (4xx).
+ */
+export type ApiErrorCode = keyof typeof en.errors | 'server_detail'
+
 /** A failed API call, with a message that is safe to show to users. */
 export class ApiError extends Error {
   readonly kind: ApiErrorKind
@@ -18,31 +26,35 @@ export class ApiError extends Error {
   readonly status: number | null
   /** Field problems from FastAPI request validation (422), if any. */
   readonly validationIssues: ValidationIssue[]
+  /** The message's identity, for translation. `message` stays the English text. */
+  readonly code: ApiErrorCode
 
   constructor(
     message: string,
     kind: ApiErrorKind,
     status: number | null = null,
     validationIssues: ValidationIssue[] = [],
+    code: ApiErrorCode = 'unexpected',
   ) {
     super(message)
     this.name = 'ApiError'
     this.kind = kind
     this.status = status
     this.validationIssues = validationIssues
+    this.code = code
   }
 }
 
-export const NETWORK_ERROR_MESSAGE =
-  'Cannot reach the SafeLanka AI server. Check your connection and try again.'
-export const TIMEOUT_ERROR_MESSAGE = 'The server took too long to respond. Please try again.'
-export const CANCELLED_ERROR_MESSAGE = 'The request was cancelled.'
-export const VALIDATION_ERROR_MESSAGE = 'Please check your input and try again.'
-export const UNEXPECTED_ERROR_MESSAGE = 'Something went wrong. Please try again.'
+// English texts (the i18n reference dictionary); pages translate them by `code`.
+export const NETWORK_ERROR_MESSAGE = en.errors.network
+export const TIMEOUT_ERROR_MESSAGE = en.errors.timeout
+export const CANCELLED_ERROR_MESSAGE = en.errors.cancelled
+export const VALIDATION_ERROR_MESSAGE = en.errors.validation
+export const UNEXPECTED_ERROR_MESSAGE = en.errors.unexpected
 /** HTTP 503 from /api/ask: the AI service (Gemini) or the knowledge base behind it is unavailable. */
-export const SERVICE_UNAVAILABLE_MESSAGE = 'The AI service is temporarily unavailable. Please try again later.'
+export const SERVICE_UNAVAILABLE_MESSAGE = en.errors.aiUnavailable
 /** HTTP 502, 503 and 504 from /api/search and /api/documents/upload: embedding model or Qdrant unavailable. */
-export const KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE = 'The knowledge base is temporarily unavailable. Please try again later.'
+export const KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE = en.errors.knowledgeBaseUnavailable
 
 /**
  * Which backend service a request depends on. It only changes the messages for
@@ -54,23 +66,24 @@ export type ApiService = 'ai' | 'knowledge-base'
  * Bad gateway, unavailable and gateway timeout, per service. Their server text
  * (or a proxy's error page) is never shown.
  */
-const SERVICE_MESSAGES: Record<ApiService, Record<502 | 503 | 504, string>> = {
-  ai: {
-    502: 'The AI service could not complete the request. Please try again.',
-    503: SERVICE_UNAVAILABLE_MESSAGE,
-    504: 'The AI service took too long to respond. Please try again.',
-  },
+const SERVICE_CODES: Record<ApiService, Record<502 | 503 | 504, keyof typeof en.errors>> = {
+  ai: { 502: 'aiFailed', 503: 'aiUnavailable', 504: 'aiTimeout' },
   'knowledge-base': {
-    502: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
-    503: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
-    504: KNOWLEDGE_BASE_UNAVAILABLE_MESSAGE,
+    502: 'knowledgeBaseUnavailable',
+    503: 'knowledgeBaseUnavailable',
+    504: 'knowledgeBaseUnavailable',
   },
 }
 
 /** Messages for other statuses whose server text is not meant for end users. */
-const STATUS_MESSAGES: Record<number, string> = {
-  429: 'Too many requests right now. Please wait a moment and try again.',
-  500: 'The server ran into a problem. Please try again.',
+const STATUS_CODES: Record<number, keyof typeof en.errors> = {
+  429: 'rateLimited',
+  500: 'serverError',
+}
+
+/** An ApiError carrying the English text of one fixed message. */
+function fixedError(code: keyof typeof en.errors, kind: ApiErrorKind, status: number | null = null, issues: ValidationIssue[] = []) {
+  return new ApiError(en.errors[code], kind, status, issues, code)
 }
 
 function isValidationIssue(value: unknown): value is ValidationIssue {
@@ -98,8 +111,8 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
  */
 function httpError(status: number, body: unknown, service: ApiService): ApiError {
   if (isErrorBody(body) && Array.isArray(body.detail)) {
-    return new ApiError(
-      VALIDATION_ERROR_MESSAGE,
+    return fixedError(
+      'validation',
       'http',
       status,
       body.detail.filter(isValidationIssue).map(({ loc, msg, type }) => ({ loc, msg, type })),
@@ -108,9 +121,9 @@ function httpError(status: number, body: unknown, service: ApiService): ApiError
 
   const detail = isErrorBody(body) && typeof body.detail === 'string' ? body.detail.trim() : ''
   const showDetail = detail !== '' && status >= 400 && status < 500 && status !== 429
-  if (showDetail) return new ApiError(detail, 'http', status)
-  const fixed = status === 502 || status === 503 || status === 504 ? SERVICE_MESSAGES[service][status] : STATUS_MESSAGES[status]
-  return new ApiError(fixed ?? UNEXPECTED_ERROR_MESSAGE, 'http', status)
+  if (showDetail) return new ApiError(detail, 'http', status, [], 'server_detail')
+  const code = status === 502 || status === 503 || status === 504 ? SERVICE_CODES[service][status] : STATUS_CODES[status]
+  return fixedError(code ?? 'unexpected', 'http', status)
 }
 
 /**
@@ -123,16 +136,16 @@ export function toApiError(error: unknown, service: ApiService = 'ai'): ApiError
     return error
   }
   if (axios.isCancel(error)) {
-    return new ApiError(CANCELLED_ERROR_MESSAGE, 'cancelled')
+    return fixedError('cancelled', 'cancelled')
   }
   if (axios.isAxiosError(error)) {
     if (error.response) {
       return httpError(error.response.status, error.response.data, service)
     }
     if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-      return new ApiError(TIMEOUT_ERROR_MESSAGE, 'timeout')
+      return fixedError('timeout', 'timeout')
     }
-    return new ApiError(NETWORK_ERROR_MESSAGE, 'network')
+    return fixedError('network', 'network')
   }
-  return new ApiError(UNEXPECTED_ERROR_MESSAGE, 'unknown')
+  return fixedError('unexpected', 'unknown')
 }

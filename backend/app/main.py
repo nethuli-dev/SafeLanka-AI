@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.config import get_cors_origins, is_public_deployment
+from app.core.config import get_cors_origins, is_public_deployment, require_public_deployment_settings
 from app.core.rate_limit import RateLimitMiddleware, load_rate_limit_settings
 from app.api.documents import router as documents_router
 from app.api.search import router as search_router
@@ -18,6 +18,8 @@ def create_app() -> FastAPI:
     OpenAPI schema.
     """
     public_deployment = is_public_deployment()
+    if public_deployment:
+        require_public_deployment_settings()
     rate_limits = load_rate_limit_settings(public_deployment)
     cors_origins = get_cors_origins()
 

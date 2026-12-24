@@ -1,21 +1,26 @@
+import { useI18n } from '../../i18n/useI18n'
+import { Logo } from '../brand/Logo'
 import { ApiStatus } from './ApiStatus'
 
 export function Footer() {
+  const { messages } = useI18n()
+  const t = messages.footer
   return (
-    <footer className="border-t border-slate-200 bg-white">
-      <div className="mx-auto max-w-6xl space-y-2 px-4 py-6 text-sm text-slate-600 sm:px-6">
-        <p>
-          <strong className="font-semibold text-slate-800">
-            SafeLanka AI supports preparedness; it does not replace official emergency alerts.
-          </strong>{' '}
-          In an emergency, follow instructions from the Disaster Management Centre and your local
-          authorities.
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p>
-            Answers are AI-generated using available knowledge-base information. The knowledge base is intended to contain
-            trusted disaster-preparedness resources.
-          </p>
+    <footer className="on-dark mt-6 bg-navy-950 text-slate-300">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <div className="flex flex-col gap-6 md:flex-row md:justify-between md:gap-10">
+          <div className="max-w-xs space-y-2">
+            <Logo inverse />
+            <p className="text-sm text-slate-400">{messages.layout.tagline}</p>
+          </div>
+          <div className="max-w-2xl space-y-2 text-sm">
+            <p>
+              <strong className="font-semibold text-white">{t.notReplacement}</strong> {t.followOfficial}
+            </p>
+            <p className="text-slate-400">{t.aiGenerated}</p>
+          </div>
+        </div>
+        <div className="mt-6 border-t border-white/10 pt-4">
           <ApiStatus />
         </div>
       </div>

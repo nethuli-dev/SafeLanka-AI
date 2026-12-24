@@ -26,3 +26,6 @@ dist/
 backend/eval/corpus/
 backend/eval/reports/
 backend/eval/tmp/
+
+# Embedding model downloaded by backend/scripts/prepare_production.py (about 490 MB)
+backend/.model/

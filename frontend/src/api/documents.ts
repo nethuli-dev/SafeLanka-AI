@@ -1,6 +1,7 @@
 import type { AxiosProgressEvent } from 'axios'
 
 import { apiRequest } from './client'
+import { parseUploadResponse } from './responses'
 import type { DocumentUploadResponse } from './types'
 
 /**
@@ -26,10 +27,10 @@ export function uploadFraction(event: Pick<AxiosProgressEvent, 'loaded' | 'total
 }
 
 /** POST /api/documents/upload – add a PDF to the knowledge base (multipart field "file"). */
-export function uploadDocument(file: File, { signal, onProgress }: UploadOptions = {}): Promise<DocumentUploadResponse> {
+export async function uploadDocument(file: File, { signal, onProgress }: UploadOptions = {}): Promise<DocumentUploadResponse> {
   const form = new FormData()
   form.append('file', file, file.name)
-  return apiRequest<DocumentUploadResponse>(
+  const body = await apiRequest<unknown>(
     {
       method: 'POST',
       url: '/api/documents/upload',
@@ -40,4 +41,5 @@ export function uploadDocument(file: File, { signal, onProgress }: UploadOptions
     },
     'knowledge-base',
   )
+  return parseUploadResponse(body)
 }

@@ -7,15 +7,36 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Notice } from '../components/ui/Notice'
 import { PageHeader } from '../components/ui/PageHeader'
+import { TranslationNotice } from '../components/ui/TranslationNotice'
 import { useCancelFocusReturn } from '../hooks/useCancelFocusReturn'
 import { useDocumentUpload } from '../hooks/useDocumentUpload'
+import type { Messages } from '../i18n/messages'
+import { en } from '../i18n/messages/en'
+import { useI18n } from '../i18n/useI18n'
 import { cn } from '../lib/cn'
 import { putFileInInput } from '../lib/fileInput'
-import { formatFileSize, uploadProblem } from '../lib/uploadValidation'
+import { describeUploadProblem, findUploadProblem, formatFileSize, type UploadProblem } from '../lib/uploadValidation'
 
-export const NO_FILE_MESSAGE = 'Choose a PDF to upload first.'
-export const ONE_FILE_MESSAGE = 'Drop one PDF at a time.'
-export const ALREADY_ADDED_MESSAGE = 'This file has been added. Choose another PDF to upload.'
+// English texts, kept for tests and other modules; the page shows the selected language.
+export const NO_FILE_MESSAGE = en.documents.noFile
+export const ONE_FILE_MESSAGE = en.documents.oneFile
+export const ALREADY_ADDED_MESSAGE = en.documents.alreadyAdded
+
+/** The file problem shown: kept as a kind, so it follows a language change. */
+type FileError = { kind: 'noFile' | 'oneFile' | 'alreadyAdded' } | UploadProblem
+
+function describeFileError(error: FileError, messages: Messages): string {
+  switch (error.kind) {
+    case 'noFile':
+      return messages.documents.noFile
+    case 'oneFile':
+      return messages.documents.oneFile
+    case 'alreadyAdded':
+      return messages.documents.alreadyAdded
+    default:
+      return describeUploadProblem(error, messages)
+  }
+}
 
 /**
  * Documents page: add a PDF to the knowledge base with POST /api/documents/upload.
@@ -27,7 +48,9 @@ export const ALREADY_ADDED_MESSAGE = 'This file has been added. Choose another P
  */
 export function DocumentsPage() {
   const [file, setFile] = useState<File | null>(null)
-  const [fileError, setFileError] = useState<string | null>(null)
+  const [fileError, setFileError] = useState<FileError | null>(null)
+  const { messages } = useI18n()
+  const t = messages.documents
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { state, upload, cancel, reset, busy } = useDocumentUpload()
@@ -41,7 +64,7 @@ export function DocumentsPage() {
     if (busy) return
     reset()
     setFile(next)
-    setFileError(next ? uploadProblem(next) : null)
+    setFileError(next ? findUploadProblem(next) : null)
   }
 
   function handleInput(event: ChangeEvent<HTMLInputElement>) {
@@ -54,7 +77,7 @@ export function DocumentsPage() {
     if (busy) return
     const dropped = event.dataTransfer.files
     if (dropped.length > 1) {
-      setFileError(ONE_FILE_MESSAGE)
+      setFileError({ kind: 'oneFile' })
       return
     }
     if (dropped.length === 1) {
@@ -71,14 +94,14 @@ export function DocumentsPage() {
     event.preventDefault()
     if (busy) return
     if (uploaded) {
-      setFileError(ALREADY_ADDED_MESSAGE)
+      setFileError({ kind: 'alreadyAdded' })
       return
     }
     if (!file) {
-      setFileError(NO_FILE_MESSAGE)
+      setFileError({ kind: 'noFile' })
       return
     }
-    const problem = uploadProblem(file)
+    const problem = findUploadProblem(file)
     setFileError(problem)
     if (problem) return
     void upload(file)
@@ -86,29 +109,27 @@ export function DocumentsPage() {
 
   return (
     <>
-      <title>Add documents · SafeLanka AI</title>
+      <title>{messages.common.pageTitle(t.pageTitle)}</title>
 
-      <PageHeader
-        title="Add documents"
-        description="Add PDF documents to the knowledge base so their content can be searched and used to answer questions. Only add documents from trusted disaster-preparedness sources."
-      />
+      <PageHeader title={t.heading} description={t.description} />
 
-      <Notice tone="warning" title="For local development only" announce={false} className="mb-6">
-        Uploading is not protected by sign-in yet: anyone who can reach the server can add documents. Keep this page
-        turned off on any public site until sign-in and permissions are added.
+      <Notice tone="warning" title={t.localOnlyTitle} announce={false} className="mb-6">
+        {t.localOnlyBody}
       </Notice>
+
+      <TranslationNotice className="mb-6" />
 
       {/* minmax(0,1fr): the file input has a fixed minimum width that must not widen the page on phones. */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card aria-labelledby="upload-heading">
           <h2 id="upload-heading" className="text-base font-semibold text-slate-900">
-            Upload a PDF
+            {t.uploadHeading}
           </h2>
           <ul id={rulesId} className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700">
-            <li>PDF files only, up to 15 MB and {UPLOAD_MAX_PAGES} pages.</li>
-            <li>The PDF must contain selectable text. Scanned PDFs are not supported yet.</li>
-            <li>Password-protected PDFs are not supported.</li>
-            <li>A PDF that is already in the knowledge base is rejected as a duplicate.</li>
+            <li>{t.rule1(UPLOAD_MAX_PAGES)}</li>
+            <li>{t.rule2}</li>
+            <li>{t.rule3}</li>
+            <li>{t.rule4}</li>
           </ul>
 
           <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -121,13 +142,15 @@ export function DocumentsPage() {
               onDrop={handleDrop}
               data-testid="upload-dropzone"
               className={cn(
-                'rounded-lg border-2 border-dashed p-5 text-center transition-colors',
-                dragging ? 'border-brand-600 bg-brand-50' : 'border-slate-300 bg-slate-50',
+                'rounded-xl border-2 border-dashed p-6 text-center transition-colors',
+                dragging ? 'border-brand-600 bg-brand-50' : 'border-slate-300 bg-slate-50 hover:border-brand-300',
               )}
             >
-              <FileText aria-hidden="true" className="mx-auto size-8 text-brand-700" />
+              <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-navy-950 text-cyan-300">
+                <FileText aria-hidden="true" className="size-6" />
+              </span>
               <label htmlFor={inputId} className="mt-2 block text-sm font-semibold text-slate-900">
-                Choose a PDF
+                {t.chooseLabel}
               </label>
               <input
                 ref={inputRef}
@@ -140,19 +163,19 @@ export function DocumentsPage() {
                 aria-invalid={fileError !== null}
                 className="mx-auto mt-2 block max-w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-700 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-800 disabled:opacity-60"
               />
-              <p className="mt-2 text-sm text-slate-600">or drag and drop a PDF here</p>
+              <p className="mt-2 text-sm text-slate-600">{t.dropHint}</p>
             </div>
 
             {file && (
               // One text node: it is also the input's description, and a screen reader must not run "Selected:" into the name.
               <p id={selectedId} className="text-sm text-slate-700 [overflow-wrap:anywhere]" data-testid="selected-file">
-                {`Selected: ${file.name} (${formatFileSize(file.size)})`}
+                {t.selected(file.name, formatFileSize(file.size, messages))}
               </p>
             )}
 
             {fileError && (
               <p id={fileErrorId} role="alert" className="text-sm font-medium text-red-700">
-                {fileError}
+                {describeFileError(fileError, messages)}
               </p>
             )}
 
@@ -160,7 +183,7 @@ export function DocumentsPage() {
               {busy && (
                 <Button variant="secondary" onClick={cancel} {...cancelFocusProps}>
                   <X aria-hidden="true" className="size-4" />
-                  Cancel
+                  {messages.common.cancel}
                 </Button>
               )}
               {/* aria-disabled, not disabled: the button keeps keyboard focus during the upload. */}
@@ -170,7 +193,7 @@ export function DocumentsPage() {
                 ) : (
                   <Upload aria-hidden="true" className="size-4" />
                 )}
-                {busy ? 'Uploading…' : 'Upload'}
+                {busy ? t.submitting : t.submit}
               </Button>
             </div>
           </form>
@@ -178,7 +201,7 @@ export function DocumentsPage() {
 
         <Card aria-labelledby="upload-status-heading">
           <h2 id="upload-status-heading" className="mb-4 text-base font-semibold text-slate-900">
-            Upload status
+            {t.statusHeading}
           </h2>
           <UploadStatusPanel state={state} />
         </Card>

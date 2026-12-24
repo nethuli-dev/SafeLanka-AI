@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getHealth } from '../../api/health'
+import { en } from '../../i18n/messages/en'
+import { useI18n } from '../../i18n/useI18n'
 import { cn } from '../../lib/cn'
 
 type Status = 'checking' | 'online' | 'offline'
 
-const LABELS: Record<Status, string> = {
-  checking: 'Checking server…',
-  online: 'Server online',
-  offline: 'Server unavailable',
-}
+/** What the hidden announcer says; kept as a kind, so it follows a language change. */
+type Announcement = 'unreachable' | 'reachableAgain' | null
 
 const DOT_CLASSES: Record<Status, string> = {
   checking: 'bg-slate-400',
@@ -17,9 +16,9 @@ const DOT_CLASSES: Record<Status, string> = {
   offline: 'bg-red-500',
 }
 
-/** Read out only when reachability changes, never on an ordinary page load. */
-export const SERVER_UNREACHABLE_ANNOUNCEMENT = 'The SafeLanka AI server cannot be reached right now.'
-export const SERVER_REACHABLE_AGAIN_ANNOUNCEMENT = 'The SafeLanka AI server can be reached again.'
+/** Read out only when reachability changes, never on an ordinary page load (English texts). */
+export const SERVER_UNREACHABLE_ANNOUNCEMENT = en.serverStatus.unreachable
+export const SERVER_REACHABLE_AGAIN_ANNOUNCEMENT = en.serverStatus.reachableAgain
 
 /**
  * Shows whether the backend answers GET /health (liveness only: it says
@@ -35,7 +34,8 @@ export const SERVER_REACHABLE_AGAIN_ANNOUNCEMENT = 'The SafeLanka AI server can 
  */
 export function ApiStatus() {
   const [status, setStatus] = useState<Status>('checking')
-  const [announcement, setAnnouncement] = useState('')
+  const [announcement, setAnnouncement] = useState<Announcement>(null)
+  const { messages } = useI18n()
   const statusRef = useRef<Status>('checking')
   const controllerRef = useRef<AbortController | null>(null)
 
@@ -43,8 +43,8 @@ export function ApiStatus() {
     const previous = statusRef.current
     statusRef.current = next
     setStatus(next)
-    if (next === 'offline' && previous !== 'offline') setAnnouncement(SERVER_UNREACHABLE_ANNOUNCEMENT)
-    else if (next === 'online' && previous === 'offline') setAnnouncement(SERVER_REACHABLE_AGAIN_ANNOUNCEMENT)
+    if (next === 'offline' && previous !== 'offline') setAnnouncement('unreachable')
+    else if (next === 'online' && previous === 'offline') setAnnouncement('reachableAgain')
   }, [])
 
   const check = useCallback(() => {
@@ -81,11 +81,11 @@ export function ApiStatus() {
   }, [check, update])
 
   return (
-    <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600" data-testid="server-status">
+    <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-300" data-testid="server-status">
       <span aria-hidden="true" className={cn('size-2 rounded-full', DOT_CLASSES[status])} />
-      {LABELS[status]}
+      {messages.serverStatus[status]}
       <span role="status" className="sr-only" data-testid="server-announcer">
-        {announcement}
+        {announcement && messages.serverStatus[announcement]}
       </span>
     </span>
   )
