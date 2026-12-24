@@ -5,6 +5,7 @@ from qdrant_client.models import (
     FieldCondition,
     Filter,
     MatchValue,
+    PayloadSchemaType,
     PointStruct,
     VectorParams,
 )
@@ -16,9 +17,37 @@ from app.database.qdrant_client import (
 )
 
 
+# Payload field used to find duplicate PDFs.
+FILE_HASH_FIELD = "file_hash"
+
+
+def ensure_file_hash_index():
+    """
+    Create the payload index on ``file_hash`` if the collection lacks it.
+
+    Qdrant Cloud refuses to filter on a field without an index, and the
+    duplicate check filters on this one. Adding an index changes no stored
+    document. Errors are raised, never ignored: without a working duplicate
+    check, nothing may be stored.
+    """
+
+    collection = client.get_collection(COLLECTION_NAME)
+
+    if FILE_HASH_FIELD in (collection.payload_schema or {}):
+        return
+
+    client.create_payload_index(
+        collection_name=COLLECTION_NAME,
+        field_name=FILE_HASH_FIELD,
+        field_schema=PayloadSchemaType.KEYWORD,
+        wait=True
+    )
+
+
 def create_collection_if_not_exists():
     """
-    Create the knowledge collection if it does not exist.
+    Create the knowledge collection if it does not exist, and make sure it has
+    the index the duplicate check needs. An existing collection is kept as it is.
     """
 
     if not client.collection_exists(COLLECTION_NAME):
@@ -31,6 +60,8 @@ def create_collection_if_not_exists():
             )
         )
 
+    ensure_file_hash_index()
+
 
 def document_hash_exists(file_hash: str) -> bool:
     """
@@ -40,12 +71,16 @@ def document_hash_exists(file_hash: str) -> bool:
     if not client.collection_exists(COLLECTION_NAME):
         return False
 
+    # Also repairs a collection created before the index existed, or one whose
+    # index creation failed.
+    ensure_file_hash_index()
+
     records, _ = client.scroll(
         collection_name=COLLECTION_NAME,
         scroll_filter=Filter(
             must=[
                 FieldCondition(
-                    key="file_hash",
+                    key=FILE_HASH_FIELD,
                     match=MatchValue(value=file_hash)
                 )
             ]
@@ -87,7 +122,7 @@ def store_document_chunks(
                 payload={
                     "document_id": document_id,
                     "filename": filename,
-                    "file_hash": file_hash,
+                    FILE_HASH_FIELD: file_hash,
                     "chunk_id": chunk["chunk_id"],
                     "page_number": chunk["page_number"],
                     "text": chunk["text"]

@@ -543,7 +543,7 @@ The model is still loaded into memory at the first question or search after each
 ### Knowledge base on Qdrant Cloud (planned)
 
 1. Create a cluster on [Qdrant Cloud](https://cloud.qdrant.io/) and an API key for it.
-2. Set `QDRANT_URL` (the `https://` cluster address) and `QDRANT_API_KEY` in Render. The app uses the collection `safelanka_knowledge` (384 dimensions, cosine similarity) and creates it when the first document is uploaded.
+2. Set `QDRANT_URL` (the `https://` cluster address) and `QDRANT_API_KEY` in Render. The app uses the collection `safelanka_knowledge` (384 dimensions, cosine similarity) and creates it when the first document is uploaded. It also creates the index on `file_hash` that Qdrant Cloud requires for the duplicate check, and adds it to an existing collection at the next upload.
 3. **Load the documents from your own computer.** Uploads are switched off on the public server, so a new cluster stays empty and every question gets "No documents are available" until you do this. Run the backend locally with `QDRANT_URL` and `QDRANT_API_KEY` set to the cloud cluster, upload the PDFs, then change the settings back. Everything uploaded this way becomes visible to the public site.
 
 ### Running the frontend on Vercel (planned)
