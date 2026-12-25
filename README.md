@@ -177,8 +177,9 @@ SafeLanka-AI/
 ├── backend/
 │   ├── app/
 │   │   ├── api/          # ask.py, search.py, documents.py, ai.py (diagnostic), knowledge_base.py
-│   │   ├── core/         # config.py (CORS settings)
+│   │   ├── core/         # config.py (settings), rate_limit.py
 │   │   ├── database/     # qdrant_client.py
+│   │   ├── eval/         # Offline retrieval evaluation tools
 │   │   ├── services/     # PDF, cleaning, chunking, embeddings, vectors, retrieval,
 │   │   │                 # RAG prompt, Gemini, citation checking and question answering
 │   │   └── main.py
@@ -199,7 +200,7 @@ SafeLanka-AI/
 │   ├── index.html
 │   └── package.json
 │
-├── sample_documents/
+├── sample_documents/     # You create this for the demonstration PDFs (ignored by Git)
 ├── docs/                 # Translation review list
 ├── .python-version       # Python version used in production
 ├── docker-compose.yml
@@ -211,28 +212,46 @@ _Note: This structure describes the main project files; additional configuration
 
 ## ⚙️ Getting Started
 
-Follow these instructions to run the project locally.
+This guide takes you from an empty folder to a working local demonstration. Everything runs on your own computer; no cloud account is needed. **Asking questions** also needs a configured AI provider, but uploading and searching documents do not.
+
+The commands are for macOS and Linux and were tested on macOS. On Windows, use WSL (not tested).
+
+You will use three terminals. Each step says which one:
+
+| Terminal | Folder | Used for |
+| --- | --- | --- |
+| **A** | `SafeLanka-AI` (project root) | Setup, Qdrant, loading documents and checks |
+| **B** | `SafeLanka-AI/backend` | The backend server (stays running) |
+| **C** | `SafeLanka-AI/frontend` | The frontend server (stays running) |
 
 ### Prerequisites
 
-Make sure you have installed:
+- **Python 3.12** (the version in `.python-version`). Other versions have not been tested.
+- **Node.js** 22.22 or later 22.x, or Node.js 24, with npm (`engines` in `frontend/package.json`)
+- **Docker Desktop**, running
+- **Git**
+- **Internet access and about 3 GB of free disk space** for packages, the Qdrant image and the embedding model
 
-- Python 3.12
-- Node.js 22.22 or later 22.x, or Node.js 24, with npm (`engines` in `frontend/package.json`)
-- Docker Desktop
-- Git
+```bash
+python3.12 --version
+node --version
+docker info --format '{{.ServerVersion}}'
+```
+
+Each command should print a version. An error from the last one means Docker is not running.
 
 ### 1. Clone the Repository
 
+Terminal A:
+
 ```bash
 git clone https://github.com/nethuli-dev/SafeLanka-AI.git
-
 cd SafeLanka-AI
 ```
 
 ### 2. Configure Environment Variables
 
-The backend and the frontend each have their own settings file. There is no settings file in the project root.
+The backend and the frontend each have their own settings file. There is no settings file in the project root. Run these in terminal A. If you already have either file, keep it: `cp` would replace it.
 
 **Backend** – copy the template to `backend/.env`:
 
@@ -251,7 +270,7 @@ GEMINI_MODEL=<a Gemini model name>
 
 `GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
 
-**Frontend** (optional) – copy the template to `frontend/.env.local`:
+**Frontend** – copy the template to `frontend/.env.local`:
 
 ```bash
 cp frontend/.env.example frontend/.env.local
@@ -262,97 +281,187 @@ VITE_API_BASE_URL=http://127.0.0.1:8000
 VITE_ENABLE_DOCUMENT_UPLOAD=false
 ```
 
+To load the demonstration documents from the browser (step 6), change the second value to `true` in `frontend/.env.local`. Only do this on your own computer; see [Document uploads](#-document-uploads-and-security).
+
 `VITE_` values are built into the public JavaScript, so never put secrets in them. Keep API keys only in `backend/.env`, and never commit `backend/.env` or `frontend/.env.local` to GitHub (both are ignored by Git).
 
 ### 3. Start Qdrant
 
-Make sure Docker Desktop is running.
-
-From the project root:
+Terminal A, with Docker Desktop running:
 
 ```bash
 docker compose up -d qdrant
-```
-
-Verify that the container is running:
-
-```bash
 docker compose ps
+curl http://localhost:6333/readyz
 ```
 
-Qdrant dashboard:
+`STATUS` should say "Up", and the last command should print `all shards are ready`. If it cannot connect, wait a few seconds and run it again.
 
-http://localhost:6333/dashboard
+The dashboard is at http://localhost:6333/dashboard.
 
-Qdrant API:
+- **Your data is kept.** Documents live in the Docker volume `qdrant_storage`, so they survive `docker compose stop`, `docker compose down` and a restart. **`docker compose down -v` deletes them.**
+- **You do not create anything by hand.** The first upload creates the collection `safelanka_knowledge` (384 dimensions, cosine similarity) and its `file_hash` index. An existing collection is reused, never recreated.
+- Local Qdrant has no password. Use it only on a network you trust.
 
-http://localhost:6333
+### 4. Start the Backend
 
-### 4. Set Up the Backend
-
-Open a terminal and navigate to the backend directory:
+Terminal B, starting from the project root:
 
 ```bash
 cd backend
-```
-
-Create a Python virtual environment:
-
-```bash
 python3.12 -m venv venv312
-```
-
-Activate the environment:
-
-```bash
 source venv312/bin/activate
-```
-
-Install dependencies:
-
-```bash
 pip install -r requirements.txt
-```
-
-Start the FastAPI server:
-
-```bash
 python -m uvicorn app.main:app --reload
 ```
 
-Backend API:
+Leave it running. Check it from terminal A:
 
-http://127.0.0.1:8000
+```bash
+curl http://127.0.0.1:8000/health
+```
 
-Interactive API documentation:
+It should print `{"status":"healthy","application":"SafeLanka AI"}`.
 
-http://127.0.0.1:8000/docs
+The API documentation is at http://127.0.0.1:8000/docs. Next time, run only the `cd`, `source` and `uvicorn` lines.
 
-### 5. Set Up the Frontend
+**The embedding model** (`intfloat/multilingual-e5-small`, about 490 MB) is downloaded from Hugging Face the first time you upload, search or ask, so that first request can take several minutes. It needs no account and is then kept in `~/.cache/huggingface`. After each backend restart, the first request takes several seconds while the model loads.
 
-Open a separate terminal:
+### 5. Start the Frontend
+
+Terminal C, starting from the project root:
 
 ```bash
 cd frontend
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Start the development server:
-
-```bash
+npm ci
 npm run dev
 ```
 
-Frontend application:
+Open **http://localhost:5173**. The footer should say **Server online**. Next time, run only `cd frontend` and `npm run dev`.
 
-http://localhost:5173
+The browser calls the backend directly at `VITE_API_BASE_URL`; there is no development proxy. The backend accepts only the addresses in `CORS_ORIGINS`, so the frontend must stay on port 5173 unless you add another.
 
-See [`frontend/README.md`](frontend/README.md) for frontend configuration, the CORS and port requirements, deployment (history fallback), the document-upload flag and safe local integration testing.
+**Which build do I need?**
+
+| Purpose | Command (in `frontend/`) | `VITE_API_BASE_URL` |
+| --- | --- | --- |
+| Local development and demonstrations | `npm run dev` | `http://127.0.0.1:8000` (the default) |
+| Trying an optimised build locally | `npx vite build --mode local-preview`, then `npm run preview` | `http://127.0.0.1:8000`. Opens on port 4173, which you must add to `CORS_ORIGINS`. |
+| Public deployment | `npm run build` | Must be a public `https://` address. The build stops otherwise, on purpose. |
+
+You do not need `npm run build` to run the project locally. See the [frontend README](frontend/README.md) for more on ports, CORS and deployment.
+
+### 6. Load the Demonstration Documents
+
+A new knowledge base is empty: until you load documents, every search and question says that there are none. The PDFs are not in this repository because permission to redistribute them has not been confirmed. Download them from their publishers.
+
+| Save as | Publisher and country | Topic | Result after upload |
+| --- | --- | --- | --- |
+| `nbro-monsoon-landslide-preparedness-en-2021.pdf` | [National Building Research Organisation, **Sri Lanka**](https://www.nbro.gov.lk/images/webnews/ArticleMonsoonPreparednessEnglish.pdf) | Landslides | 7 pages, 19 sections |
+| `readygov-flood-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-11/fema_flood-hazard-info-sheet.pdf) | Floods, emergency supplies | 2 pages, 8 sections |
+| `readygov-thunderstorm-lightning-hail-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-08/ready-gov_thunderstorm_info-sheet.pdf) | Lightning and thunderstorms | 2 pages, 4 sections |
+| `readygov-tsunami-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-08/ready-gov_tsunami_info-sheet.pdf) | Tsunamis | 2 pages, 7 sections |
+
+**Know the limits of these documents:**
+
+- They are for **demonstration only**. Nobody has reviewed or approved them for emergency use through this project.
+- **The three FEMA sheets are US guidance, not Sri Lankan official guidance.** They mention services that do not exist in Sri Lanka (such as the Emergency Alert System, NOAA Weather Radio and the FEMA app) and US measurements. Keep `readygov` in the file name: it is what users see as the source.
+- The Sri Lankan document is from 2021 and names districts for that year's monsoon.
+- They do **not** cover every hazard in Sri Lanka. Cyclones, dengue, drought and extreme heat have no document. FEMA's extreme-heat sheet is left out deliberately: it tells readers to call 9-1-1 and gives Fahrenheit temperatures without saying so.
+- All four are in English. Sinhala and Tamil questions search the same English text.
+
+**Prepare the files.** Terminal A, from the project root. `sample_documents/` is ignored by Git, so the PDFs cannot be committed by accident:
+
+```bash
+mkdir -p sample_documents
+cd sample_documents
+curl -fL -C - -o readygov-flood-info-sheet-en-2024.pdf https://www.ready.gov/sites/default/files/2024-11/fema_flood-hazard-info-sheet.pdf
+curl -fL -C - -o readygov-thunderstorm-lightning-hail-info-sheet-en-2024.pdf https://www.ready.gov/sites/default/files/2024-08/ready-gov_thunderstorm_info-sheet.pdf
+curl -fL -C - -o readygov-tsunami-info-sheet-en-2024.pdf https://www.ready.gov/sites/default/files/2024-08/ready-gov_tsunami_info-sheet.pdf
+cd ..
+```
+
+If a download stops part-way, run the same line again to continue it. The NBRO website refuses `curl`: open its link in your browser and save the PDF in `sample_documents/` under the name in the table.
+
+**Upload them** in one of two ways:
+
+- **In the browser:** with `VITE_ENABLE_DOCUMENT_UPLOAD=true` in `frontend/.env.local` (restart `npm run dev` after changing it), open http://localhost:5173/documents and upload the files one at a time.
+- **In terminal A**, from the project root:
+
+  ```bash
+  for pdf in sample_documents/*.pdf; do
+    curl -F "file=@${pdf};type=application/pdf" http://127.0.0.1:8000/api/documents/upload
+    echo
+  done
+  ```
+
+Each success says "PDF processed and stored successfully." Uploads must be text-based PDFs (not scans), without a password, up to 15 MB and 300 pages.
+
+**Check what is stored.** Terminal A. With only the four documents loaded, the count is 38:
+
+```bash
+curl -X POST http://localhost:6333/collections/safelanka_knowledge/points/count \
+  -H 'Content-Type: application/json' -d '{"exact": true}'
+```
+
+To list stored documents by file name (reads up to 1,000 sections):
+
+```bash
+curl -s -X POST http://localhost:6333/collections/safelanka_knowledge/points/scroll \
+  -H 'Content-Type: application/json' -d '{"limit": 1000, "with_payload": ["filename"], "with_vector": false}' \
+  | python3.12 -c 'import collections, json, sys; print(*collections.Counter(p["payload"]["filename"] for p in json.load(sys.stdin)["result"]["points"]).items(), sep="\n")'
+```
+
+**Duplicates.** Uploading the same file again is refused with "Duplicate document: this PDF has already been uploaded.", even under another name. The check compares exact file contents, so a new edition from the publisher counts as a new document: remove the old one first. Documents stored by an early version of this project, before the check existed, are not recognised either.
+
+**Removing and reloading a document.** The app has no delete button, so this uses Qdrant directly. **It cannot be undone**, so keep the original PDFs. List the stored documents first, then put the exact file name in this command. It removes every stored document with that name:
+
+```bash
+curl -X POST 'http://localhost:6333/collections/safelanka_knowledge/points/delete?wait=true' \
+  -H 'Content-Type: application/json' \
+  -d '{"filter": {"must": [{"key": "filename", "match": {"value": "readygov-flood-info-sheet-en-2024.pdf"}}]}}'
+```
+
+List the documents again to confirm, then upload the file as before.
+
+### 7. Verification Checklist
+
+- [ ] **Qdrant is running:** `curl http://localhost:6333/readyz` says all shards are ready.
+- [ ] **The backend is healthy:** `curl http://127.0.0.1:8000/health` says `healthy`. This does not check Qdrant or the AI provider.
+- [ ] **The documents are loaded:** the count above is 38, or more if you added others.
+- [ ] **The frontend reaches the backend:** the footer at http://localhost:5173 says "Server online".
+- [ ] **English search works:** on the Search page, `What are the warning signs of a landslide?` lists the NBRO document first.
+- [ ] **Sinhala search works:** `නායයෑමක අනතුරු ඇඟවීමේ සලකුණු මොනවාද?` lists the NBRO document first.
+- [ ] **Tamil search works:** `நிலச்சரிவின் எச்சரிக்கை அறிகுறிகள் என்ன?` lists the NBRO document first.
+- [ ] **No secrets are exposed:** `git status` does not list `backend/.env` or `frontend/.env.local`, and no `VITE_` value holds a key.
+- [ ] **You know what needs an AI provider:** uploading and searching work without one. The Ask page needs `GEMINI_API_KEY` and `GEMINI_MODEL`; without them it says that the AI service is temporarily unavailable, once documents are loaded.
+
+Search always returns the closest passages, even for a question the documents do not cover, so a result is not proof that the documents answer it.
+
+**Sinhala and Tamil search limits.** Many Sinhala and Tamil searches find the right document, but they are less reliable than English ones. When we searched directly with the Ask page's example questions, without translating them, three did not list the correct document first:
+
+- Sinhala: lightning
+- Sinhala: tsunami
+- Tamil: tsunami
+
+The Ask page can use the AI provider to translate a question before searching. That may help, but it does not fix every search. For a demonstration, the landslide and flood examples are the most reliable in all three languages.
+
+### 8. Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop, wait until it is running, and try again. |
+| Port 6333 or 8000 is already in use | Find the program with `lsof -nP -iTCP:8000 -sTCP:LISTEN` (or `6333`) and stop it. |
+| "The knowledge base is temporarily unavailable." | Qdrant is not running, `QDRANT_URL` in `backend/.env` is wrong, or the embedding model could not be downloaded. Terminal B shows whether it failed at `embedding` or `vector_search`. |
+| "The knowledge base has no documents yet" | Do step 6. |
+| The footer does not say "Server online", or the browser console shows a CORS error | Check that terminal B is running and that the page is on port 5173. If Vite chose another port, stop the program using 5173 and run `npm run dev -- --port 5173 --strictPort`. |
+| "The AI service is temporarily unavailable" on the Ask page | Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `backend/.env` and restart the backend. Search keeps working without them. |
+| `/documents` shows "Page not found" | Set `VITE_ENABLE_DOCUMENT_UPLOAD=true` in `frontend/.env.local` and restart `npm run dev`. |
+| Uploading returns `{"detail":"Not Found"}` | `PUBLIC_DEPLOYMENT` is `true`, which switches uploads off. Set it to `false` for local use. |
+| `npm run build` says `VITE_API_BASE_URL` must use `https://` | Expected for a local address. Use `npm run dev`, or the local build command in step 5. |
+| Package installation fails, or Python errors mention missing modules | Check that `python --version` says 3.12 in terminal B with `venv312` active. |
+
+To stop: press Ctrl+C in terminals B and C, then run `docker compose stop` in terminal A. Your documents are kept.
 
 ## 🔌 API Endpoints
 
@@ -423,10 +532,11 @@ Navigate to the backend directory:
 cd backend
 ```
 
-Activate the virtual environment:
+Activate the virtual environment, and install the test tools the first time:
 
 ```bash
 source venv312/bin/activate
+pip install -r requirements-dev.txt
 ```
 
 Run the test suite:
@@ -451,10 +561,13 @@ The tests cover areas including:
 From the `frontend` directory:
 
 ```bash
-npm test         # Vitest and React Testing Library; every API call is mocked
-npm run build    # type-check and production build
-npm run lint     # Oxlint
+npm test
+npx tsc -b
+npx vite build --mode local-preview
+npm run lint
 ```
+
+In order, these run the tests (Vitest and React Testing Library, with every API call mocked), the type-check, a build for a local backend, and Oxlint. The public build, `npm run build`, needs an `https://` address.
 
 The frontend tests never contact the backend, Qdrant or Gemini. The [frontend README](frontend/README.md#safe-local-integration-testing-manual) describes how to try the frontend against an isolated local backend safely.
 
@@ -562,6 +675,7 @@ Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the 
 - No authentication or access control yet (Phase 5H).
 - No way to list, delete or download uploaded documents.
 - Scanned (image-only) PDFs are not supported yet (Phase 5F).
+- The demonstration documents cover only landslides, floods, thunderstorms and tsunamis, and three of the four are US guidance. Other hazards named in this README, such as cyclones and dengue, have no document yet.
 - The Sinhala and Tamil interface texts are machine-assisted and have not been reviewed by native speakers. AI answers in Sinhala and Tamil are not reviewed, and may be based on English documents.
 - Not deployed yet; the Render, Vercel and Qdrant Cloud settings have not been tested on those services.
 - No live weather or disaster warnings (Phase 5D); SafeLanka AI does not issue alerts.

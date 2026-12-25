@@ -129,15 +129,17 @@ describe('malformed successful responses (HTTP 200)', () => {
 })
 
 describe('topic picker', () => {
-  it.each(LANGUAGES)('%s: shows six topics, says they are examples, and fills in (not sends) the question', async (language) => {
+  it.each(LANGUAGES)('%s: shows the five supported topics, says they are examples, and fills in (not sends) the question', async (language) => {
     const spy = serve({})
     const { user, t, box } = setup(language)
 
     const picker = screen.getByRole('region', { name: t.topics.heading })
     expect(picker).toHaveTextContent(t.topics.intro)
     const buttons = within(picker).getAllByRole('button')
-    expect(buttons.map((button) => button.getAttribute('aria-disabled'))).toEqual(Array(6).fill('false'))
-    expect(buttons).toHaveLength(6)
+    expect(buttons.map((button) => button.getAttribute('aria-disabled'))).toEqual(Array(5).fill('false'))
+    expect(buttons).toHaveLength(5)
+    // No demonstration document covers extreme heat, so it must not be offered.
+    expect(within(picker).queryByRole('button', { name: t.topics.heat.title })).toBeNull()
 
     const tsunami = within(picker).getByRole('button', { name: t.topics.tsunami.title })
     expect(tsunami).toHaveAccessibleDescription(t.topics.tsunami.question)
@@ -168,16 +170,16 @@ describe('topic picker', () => {
         : new Promise((resolve) => (finish = resolve)),
     )
     const { user, t, box } = setup('ta')
-    await user.click(screen.getByRole('button', { name: t.topics.heat.title }))
+    await user.click(screen.getByRole('button', { name: t.topics.lightning.title }))
     await user.click(screen.getByRole('button', { name: t.ask.submit }))
 
     const landslides = screen.getByRole('button', { name: t.topics.landslides.title })
     expect(landslides).toHaveAttribute('aria-disabled', 'true')
     await user.click(landslides)
-    expect(box()).toHaveValue(t.topics.heat.question)
+    expect(box()).toHaveValue(t.topics.lightning.question)
 
-    // The heat example was sent as written, in the selected language.
-    expect(askRequests(spy)[0][0].data).toEqual({ question: t.topics.heat.question, language: 'ta' })
+    // The lightning example was sent as written, in the selected language.
+    expect(askRequests(spy)[0][0].data).toEqual({ question: t.topics.lightning.question, language: 'ta' })
     finish({ data: { status: 'no_documents', answer: en.answer.statusMessages.no_documents } })
     expect(await screen.findByText(t.answer.statusMessages.no_documents)).toBeInTheDocument()
     expect(landslides).toHaveAttribute('aria-disabled', 'false')

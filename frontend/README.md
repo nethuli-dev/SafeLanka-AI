@@ -19,13 +19,18 @@ The footer shows whether the backend answers `GET /health`. That only means the 
 
 ```bash
 cd frontend
-npm install
-npm run dev        # development server: http://localhost:5173
-npm test           # unit and component tests (Vitest, jsdom); every API call is mocked
-npm run build      # type-check and production build into dist/
-npm run lint       # Oxlint
-npm run preview    # serve the production build: http://localhost:4173
+npm ci
+npm run dev
 ```
+
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Installs the exact versions in `package-lock.json` |
+| `npm run dev` | Development server: http://localhost:5173 |
+| `npm test` | Unit and component tests (Vitest, jsdom); every API call is mocked |
+| `npm run build` | Type-check and public production build into `dist/`; needs an `https://` `VITE_API_BASE_URL` (see below) |
+| `npm run lint` | Oxlint |
+| `npm run preview` | Serves the build in `dist/`: http://localhost:4173 (see [Ports and CORS](#ports-and-cors)) |
 
 ## Configuration
 

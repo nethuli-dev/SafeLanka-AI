@@ -22,6 +22,9 @@ dist/
 # OS files
 .DS_Store
 
+# Demonstration PDFs downloaded by each developer (reuse rights not confirmed)
+sample_documents/
+
 # Retrieval evaluation: local corpus PDFs, generated reports and scratch files
 backend/eval/corpus/
 backend/eval/reports/

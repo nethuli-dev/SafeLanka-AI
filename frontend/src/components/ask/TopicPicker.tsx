@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Backpack, CloudLightning, Compass, Droplets, Mountain, ThermometerSun, Waves, type LucideIcon } from 'lucide-react'
+import { Backpack, CloudLightning, Compass, Droplets, Mountain, Waves, type LucideIcon } from 'lucide-react'
 
 import type { Messages } from '../../i18n/messages'
 import { useI18n } from '../../i18n/useI18n'
@@ -7,12 +7,13 @@ import { Card } from '../ui/Card'
 
 type TopicKey = Exclude<keyof Messages['topics'], 'heading' | 'intro'>
 
+// Only topics the demonstration documents cover (see the root README). The
+// translated `heat` text is kept, but not shown until a suitable document exists.
 const TOPICS: { key: TopicKey; icon: LucideIcon }[] = [
   { key: 'floods', icon: Droplets },
   { key: 'landslides', icon: Mountain },
   { key: 'lightning', icon: CloudLightning },
   { key: 'tsunami', icon: Waves },
-  { key: 'heat', icon: ThermometerSun },
   { key: 'general', icon: Backpack },
 ]
 
