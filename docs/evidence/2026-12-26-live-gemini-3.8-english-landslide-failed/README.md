@@ -58,7 +58,7 @@ Claim-by-claim support, citations, language, extra advice and uncertainty could 
 | --- | --- |
 | `api-response.json` | The `/api/ask` error response. It holds no answer and no document text |
 | `app-log.txt` | The app's log lines for this call |
-| `metadata.json` | Summary of the conditions and result. Its `question_reached_gemini` value ("no") was an inference made at the time, not an established fact |
+| `metadata.json` | Summary of the conditions and result. Corrected on 27 December 2026: it first said that there was no secure connection and that the question did not reach Gemini, which the evidence does not establish |
 
 ## Local-only file, not in this repository
 

@@ -190,6 +190,7 @@ SafeLanka-AI/
 │   │   │                 # RAG prompt, Gemini, citation checking and question answering
 │   │   └── main.py
 │   │
+│   ├── eval/             # Retrieval evaluation scripts; public/ holds the question sets (no PDFs)
 │   ├── scripts/          # prepare_production.py: production build checks and model download
 │   ├── tests/            # Pytest suite (Gemini, Qdrant and model downloads are mocked or blocked)
 │   ├── .env.example      # Backend settings template (copy to backend/.env)
@@ -207,7 +208,11 @@ SafeLanka-AI/
 │   └── package.json
 │
 ├── sample_documents/     # You create this for the demonstration PDFs (ignored by Git)
-├── docs/                 # Translation review list
+├── docs/
+│   ├── evidence/                   # Records of the live Gemini tests
+│   ├── image-credits.md            # Photo sources and licences
+│   ├── retrieval-evaluation-m4.md  # Retrieval evaluation report
+│   └── translation-review.md       # Translation review list
 ├── .python-version       # Python version used in production
 ├── docker-compose.yml
 ├── .gitignore
@@ -769,6 +774,14 @@ AI Undergraduate | Aspiring AI Engineer
 ## 📄 License
 
 This project is currently under development. A license will be added when the project licensing is finalized.
+
+**PyMuPDF has its own license.** The backend uses [PyMuPDF](https://pymupdf.io/licensing) to read PDFs. It is available under the GNU AGPL v3.0 or a separate commercial license from Artifex.
+
+- This project's own license and PyMuPDF's license are separate matters. Choosing a license for this project, such as MIT, does not change or remove PyMuPDF's terms.
+- Review the PyMuPDF license that applies to you before you distribute this application or host it publicly. The AGPL includes conditions about source code, also for software that people use over a network.
+- This is a student portfolio project. This note is general information, not legal advice.
+
+Other dependencies have their own licenses. The photographs do too: see [image credits](docs/image-credits.md).
 
 ---
 

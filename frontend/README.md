@@ -154,9 +154,12 @@ To try the real frontend against a real backend, keep it isolated from the real 
 ```text
 src/
 ├── api/          # Axios client, typed API services and error mapping
+├── assets/       # Homepage photographs (credits: docs/image-credits.md in the repository root)
 ├── components/   # Layout, UI primitives, and Ask, Search and Documents components
 ├── hooks/        # Request hooks (one request at a time, cancellable) and focus helpers
+├── i18n/         # Language selection and the English, Sinhala and Tamil texts
 ├── lib/          # Pure helpers: answer formatting, citations, validation, feature flags
-├── pages/        # Ask, Search, Documents and Not Found pages
-└── test/         # Test setup and helpers
+├── pages/        # Home, Ask, Search, Documents, Guide, About and Not Found pages
+├── test/         # Test setup and helpers
+└── theme/        # Light, dark and system themes
 ```

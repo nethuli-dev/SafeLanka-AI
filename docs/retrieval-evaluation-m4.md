@@ -21,7 +21,11 @@ No application code was changed during the evaluation.
 
 ## 1. Questions
 
-| File (`backend/eval/`) | Questions | SHA-256 |
+The public copies are in [`backend/eval/public/`](../backend/eval/public/). They leave out the short quotes from the source
+documents, because permission to republish that text is not confirmed. The checksums below are for the complete local
+files, which `restore_quotes.py` rebuilds (see [Reproduce the results](#reproduce-the-results)).
+
+| File | Questions | SHA-256 of the complete local file |
 | --- | --- | --- |
 | `questions.jsonl` (unchanged) | 20 English | `61599321a189acfaf966c4c806128cc54aa2b7802e9d09b603548ed51493f015` |
 | `questions-multilingual-draft.jsonl` (unchanged) | 15 Sinhala, 15 Tamil | `96b523cbc8a6168f7c045f13e5cdcd6100272e8d0baceaae0fdb9e497eb501a4` |
@@ -66,12 +70,49 @@ therefore averages over nearby sizes, not single runs.
 A repeat without saved embeddings gave identical scores. Its copy of the old splitter equals commit `3e7b2cc` in 28
 comparisons.
 
-Reproduce, from `backend/` (under a minute each):
+### Reproduce the results
+
+A fresh copy of this repository has the questions, but **not the source PDFs**. They are not published here, because
+permission to redistribute them is not confirmed. Run all commands from `backend/`, after installing the backend
+([root README](../README.md#4-start-the-backend)).
+
+**Works immediately, without the PDFs:** the tests of the rebuilding script. They need `requirements-dev.txt`. The one
+test that needs the PDFs is skipped.
 
 ```bash
-venv312/bin/python eval/compare_chunking.py --output eval/reports/NEW-NAME.json
-venv312/bin/python eval/compare_chunking.py --corpus all --jitter 0 --only M3:625:120 M3:800:120 old:800:120 --output eval/reports/NEW-NAME-2.json
+venv312/bin/python -m pytest tests/test_restore_quotes.py
 ```
+
+**Needs your own copies of the PDFs:**
+
+1. Read [`sources.json`](../backend/eval/public/sources.json). It gives each document's publisher, link, checksum and what
+   is known about reuse. Check the publisher's terms yourself: being able to download a PDF does not mean that you may
+   redistribute it.
+2. Download the four documents with `"has_labels": true` from their publishers and save them in `backend/eval/corpus/`,
+   under the exact names in `sources.json`. The NBRO website refuses `curl`, so use a browser. The files must
+   match the checksums; if a publisher has changed one, these results cannot be reproduced exactly.
+3. Rebuild the complete question files. They are written to `backend/eval/`, and existing files are never overwritten:
+
+   ```bash
+   venv312/bin/python eval/restore_quotes.py --output eval
+   ```
+
+4. Run the main comparison. It is offline, so the embedding model must already be on your computer (the app downloads it
+   at the first upload or search):
+
+   ```bash
+   mkdir -p eval/reports
+   venv312/bin/python eval/compare_chunking.py --output eval/reports/NEW-NAME.json
+   ```
+
+5. Optional, for the larger collection: add the other three documents from `sources.json` to `backend/eval/corpus/` first.
+   The command does not warn you if one is missing.
+
+   ```bash
+   venv312/bin/python eval/compare_chunking.py --corpus all --jitter 0 --only M3:625:120 M3:800:120 old:800:120 --output eval/reports/NEW-NAME-2.json
+   ```
+
+Git ignores the PDFs, the rebuilt question files and the reports. Keep them on your own computer.
 
 ## 3. Results
 
