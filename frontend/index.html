@@ -5,7 +5,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="SafeLanka AI – AI-generated disaster-preparedness answers for Sri Lanka, using information retrieved from its knowledge base." />
-    <meta name="theme-color" content="#0b5872" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Before the first paint, so the page never flashes in the wrong theme.
+      // Same rules as src/theme/theme.ts; a test checks that they agree.
+      ;(function () {
+        var saved = null
+        try {
+          saved = window.localStorage.getItem('safelanka.theme')
+        } catch (error) {
+          // Storage blocked: follow the device.
+        }
+        var systemDark = !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        var dark = saved === 'dark' || (saved !== 'light' && systemDark)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#1f2937' : '#ffffff')
+      })()
+    </script>
     <title>SafeLanka AI</title>
   </head>
   <body>

@@ -3,35 +3,156 @@
 /*
  * SafeLanka AI design tokens.
  *
- * Dark navy frames the app (header, page banners, footer); the content people
- * read (questions, answers, sources, notices) stays on light, high-contrast
- * surfaces. Teal (brand) and cyan are the technology/preparedness accents;
- * amber = caution, red = error only, emerald = success. White text on
- * brand-700 or darker, and slate-300 or lighter on navy, meet WCAG AA.
+ * Components use meaning-based colours only (canvas, surface, ink, accent,
+ * warn, ...). Each colour is a CSS variable with a light and a dark value,
+ * chosen by <html data-theme="light|dark"> (theme/ThemeProvider.tsx, and the
+ * small script in index.html that runs before the first paint).
+ *
+ * Text colours keep at least 4.5:1 contrast on the surfaces they are used on,
+ * and field borders 3:1. States also have an icon or text, never colour alone.
  */
-@theme {
+:root {
+  color-scheme: light;
+
+  --sl-canvas: #f8fafc;
+  --sl-surface: #ffffff;
+  --sl-sunken: #f1f5f9;
+  --sl-ink: #172b3a;
+  --sl-soft: #526273;
+  --sl-faint: #627083;
+  --sl-line: #e2e8f0;
+  --sl-field: #7c8b9b;
+
+  --sl-accent: #0f766e;
+  --sl-accent-strong: #115e59;
+  --sl-on-accent: #ffffff;
+  --sl-accent-soft: #edf8f6;
+  --sl-accent-line: #a7d8d2;
+  --sl-accent-ink: #115e59;
+
+  --sl-info-soft: #eff5fc;
+  --sl-info-line: #bfd5ee;
+  --sl-info-ink: #1d3f66;
+  --sl-warn-soft: #fff8e6;
+  --sl-warn-line: #efcf80;
+  --sl-warn-ink: #5c3d06;
+  --sl-danger: #b42318;
+  --sl-danger-soft: #fef3f2;
+  --sl-danger-line: #f3b4ae;
+  --sl-danger-ink: #7a1a12;
+  --sl-ok-soft: #edf9f1;
+  --sl-ok-line: #a5dcb9;
+  --sl-ok-ink: #14532d;
+  --sl-disabled: #e2e8f0;
+  --sl-on-disabled: #526273;
+
+  /* The navigation is deep navy in both themes. */
+  --sl-nav: #0c1f38;
+  --sl-nav-line: #22364f;
+  --sl-nav-ink: #c9d5e3;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --sl-canvas: #111827;
+  --sl-surface: #1f2937;
+  --sl-sunken: #18212f;
+  --sl-ink: #f8fafc;
+  --sl-soft: #cbd5e1;
+  --sl-faint: #a3b0c2;
+  --sl-line: #374151;
+  --sl-field: #7d8ca2;
+
+  --sl-accent: #2dd4bf;
+  --sl-accent-strong: #5eead4;
+  --sl-on-accent: #0c1f38;
+  --sl-accent-soft: #17383d;
+  --sl-accent-line: #2b6a69;
+  --sl-accent-ink: #99f6e4;
+
+  --sl-info-soft: #1b2f49;
+  --sl-info-line: #37567f;
+  --sl-info-ink: #cfe1f7;
+  --sl-warn-soft: #382d16;
+  --sl-warn-line: #7b5f20;
+  --sl-warn-ink: #fbe3a3;
+  --sl-danger: #fca5a5;
+  --sl-danger-soft: #3d2026;
+  --sl-danger-line: #874148;
+  --sl-danger-ink: #fecaca;
+  --sl-ok-soft: #17362a;
+  --sl-ok-line: #2f6b4d;
+  --sl-ok-ink: #b5f0cd;
+  --sl-disabled: #374151;
+  --sl-on-disabled: #cbd5e1;
+
+  --sl-nav: #0b1424;
+  --sl-nav-line: #26334a;
+}
+
+/*
+ * Content on the navy side of the homepage photograph: light text and the
+ * bright teal in both themes, so it stays readable whatever the photo shows.
+ */
+.on-photo {
+  --sl-ink: #ffffff;
+  --sl-soft: #dfe8f1;
+  --sl-accent: #2dd4bf;
+  --sl-accent-strong: #5eead4;
+  --sl-on-accent: #0c1f38;
+  --sl-surface: rgb(12 31 56 / 0.72);
+  --sl-sunken: #1d3554;
+  --sl-field: #a9bccf;
+}
+
+@theme inline {
   --font-sans:
     "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Noto Sans Sinhala", "Sinhala MN", "Iskoola Pota",
     "Noto Sans Tamil", "Tamil MN", "Latha", sans-serif;
 
-  --color-brand-50: #eef8fb;
-  --color-brand-100: #d5eef5;
-  --color-brand-200: #abdcea;
-  --color-brand-300: #72c1d8;
-  --color-brand-500: #1689ad;
-  --color-brand-600: #0e6e8c;
-  --color-brand-700: #0b5872;
-  --color-brand-800: #0a4a5f;
-  --color-brand-900: #083c4d;
+  --color-canvas: var(--sl-canvas);
+  --color-surface: var(--sl-surface);
+  --color-sunken: var(--sl-sunken);
+  --color-ink: var(--sl-ink);
+  --color-soft: var(--sl-soft);
+  --color-faint: var(--sl-faint);
+  --color-line: var(--sl-line);
+  --color-field: var(--sl-field);
 
-  --color-navy-700: #1b3560;
-  --color-navy-800: #12264a;
-  --color-navy-900: #0b1b38;
-  --color-navy-950: #071229;
+  --color-accent: var(--sl-accent);
+  --color-accent-strong: var(--sl-accent-strong);
+  --color-on-accent: var(--sl-on-accent);
+  --color-accent-soft: var(--sl-accent-soft);
+  --color-accent-line: var(--sl-accent-line);
+  --color-accent-ink: var(--sl-accent-ink);
 
-  --radius-card: 1rem;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 8px 24px -12px rgb(15 23 42 / 0.14);
+  --color-info-soft: var(--sl-info-soft);
+  --color-info-line: var(--sl-info-line);
+  --color-info-ink: var(--sl-info-ink);
+  --color-warn-soft: var(--sl-warn-soft);
+  --color-warn-line: var(--sl-warn-line);
+  --color-warn-ink: var(--sl-warn-ink);
+  --color-danger: var(--sl-danger);
+  --color-danger-soft: var(--sl-danger-soft);
+  --color-danger-line: var(--sl-danger-line);
+  --color-danger-ink: var(--sl-danger-ink);
+  --color-ok-soft: var(--sl-ok-soft);
+  --color-ok-line: var(--sl-ok-line);
+  --color-ok-ink: var(--sl-ok-ink);
+  --color-disabled: var(--sl-disabled);
+  --color-on-disabled: var(--sl-on-disabled);
+
+  /* The navy beside and over photographs, the same in both themes. */
+  --color-photo-shade: #0c1f38;
+
+  --color-nav: var(--sl-nav);
+  --color-nav-line: var(--sl-nav-line);
+  --color-nav-ink: var(--sl-nav-ink);
+
+  --radius-card: 0.75rem;
+  --shadow-raised: 0 1px 2px rgb(12 31 56 / 0.06), 0 10px 28px -16px rgb(12 31 56 / 0.28);
 }
 
 @layer base {
@@ -40,33 +161,28 @@
   }
 
   body {
-    @apply min-h-screen bg-slate-50 font-sans text-slate-900 antialiased;
+    @apply min-h-screen bg-canvas font-sans text-ink antialiased;
     /* Sinhala and Tamil scripts need extra line height to stay readable. */
     line-height: 1.6;
   }
 
   /* A clearly visible keyboard focus indicator everywhere. */
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-600;
-  }
-}
-
-@layer components {
-  /* Navy page banner: two soft, static glows (no motion). */
-  .hero-surface {
-    background-color: var(--color-navy-950);
-    background-image:
-      radial-gradient(48rem 18rem at 100% 0%, rgb(20 184 166 / 0.2), transparent 65%),
-      radial-gradient(36rem 14rem at 0% 100%, rgb(6 182 212 / 0.12), transparent 65%);
+    @apply outline-2 outline-offset-2 outline-accent;
   }
 }
 
 /*
- * On navy surfaces the teal focus ring is too dark to see, so it turns cyan.
+ * On navy surfaces the light theme's teal focus ring is too dark to see.
  * Unlayered, so it wins over the base rule above.
  */
 .on-dark :focus-visible {
-  outline-color: var(--color-cyan-300);
+  outline-color: #5eead4;
+}
+
+/* Photographs keep their colours in the light theme and are slightly dimmed in the dark one. */
+:root[data-theme='dark'] .photo {
+  filter: brightness(0.85);
 }
 
 /*
@@ -78,6 +194,16 @@
 html:lang(si) :is(.tracking-tight, .tracking-wide),
 html:lang(ta) :is(.tracking-tight, .tracking-wide) {
   letter-spacing: normal;
+}
+
+html:lang(si) body,
+html:lang(ta) body {
+  line-height: 1.7;
+}
+
+html:lang(si) .text-sm,
+html:lang(ta) .text-sm {
+  line-height: 1.65;
 }
 
 html:lang(si) :is(h1, h2, h3),

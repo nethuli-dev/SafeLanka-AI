@@ -17,7 +17,7 @@ export function LanguageSelector({ className }: { className?: string }) {
 
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <label htmlFor={id} className="flex items-center text-slate-300">
+      <label htmlFor={id} className="flex items-center text-soft">
         <Languages aria-hidden="true" className="size-4" />
         <span className="sr-only">{messages.languageSelector.label}</span>
       </label>
@@ -27,11 +27,10 @@ export function LanguageSelector({ className }: { className?: string }) {
         onChange={(event) => {
           if (isLanguage(event.target.value)) setLanguage(event.target.value)
         }}
-        // Shown on the navy header; the options keep dark-on-light text in every browser's list.
-        className="rounded-lg border border-white/25 bg-navy-900 px-2 py-1.5 text-sm text-white transition-colors hover:border-white/50 focus:outline-2 focus:outline-cyan-300"
+        className="min-h-9 rounded-lg border border-field bg-surface px-2 py-1.5 text-sm text-ink transition-colors hover:border-accent focus:outline-2 focus:outline-accent"
       >
         {LANGUAGES.map(({ code, nativeName }) => (
-          <option key={code} value={code} lang={code} className="bg-white text-slate-900">
+          <option key={code} value={code} lang={code}>
             {nativeName}
           </option>
         ))}

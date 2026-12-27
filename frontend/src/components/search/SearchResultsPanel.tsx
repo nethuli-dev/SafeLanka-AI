@@ -73,7 +73,7 @@ function Results({ state, uploadEnabled }: { state: Extract<SearchState, { phase
   return (
     <div className="space-y-4">
       {/* The count is bold; each language places the query before or after it. */}
-      <p className="text-sm text-slate-700 [overflow-wrap:anywhere]">
+      <p className="text-sm text-ink [overflow-wrap:anywhere]">
         {t.summaryBeforeCount(state.query)}
         <span className="font-semibold">{t.passages(results.length)}</span>
         {t.summaryAfterCount(state.query)}
@@ -84,7 +84,7 @@ function Results({ state, uploadEnabled }: { state: Extract<SearchState, { phase
         ))}
       </ol>
       {skipped > 0 && (
-        <p className="text-sm text-slate-600">{t.skipped(skipped)}</p>
+        <p className="text-sm text-soft">{t.skipped(skipped)}</p>
       )}
     </div>
   )
@@ -96,14 +96,14 @@ function PanelContent({ state, uploadEnabled }: { state: SearchState; uploadEnab
   switch (state.phase) {
     case 'idle':
       return (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-10 text-center text-sm text-slate-500">
-          <Search aria-hidden="true" className="size-6 text-slate-400" />
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-field bg-sunken px-4 py-10 text-center text-sm text-soft">
+          <Search aria-hidden="true" className="size-6 text-faint" />
           <p>{t.idle}</p>
         </div>
       )
     case 'loading':
       return (
-        <div className="rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+        <div className="rounded-lg border border-accent-line bg-accent-soft p-4 text-sm text-accent-ink">
           <p className="flex items-center gap-2 font-semibold">
             <LoaderCircle aria-hidden="true" className="size-5 shrink-0 motion-safe:animate-spin" />
             {t.loadingTitle}

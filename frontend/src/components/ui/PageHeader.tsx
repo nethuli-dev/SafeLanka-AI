@@ -7,20 +7,18 @@ interface PageHeaderProps {
   eyebrow?: ReactNode
 }
 
-/** The page's navy banner, with its h1. */
+/** The top of a page: its h1 and one or two sentences about it. */
 export function PageHeader({ title, description, eyebrow }: PageHeaderProps) {
   return (
-    <header className="on-dark hero-surface mb-6 overflow-hidden rounded-card px-5 py-7 text-white shadow-card sm:mb-8 sm:px-8 sm:py-9">
+    <header className="mb-6 sm:mb-8">
       {eyebrow && (
-        <p className="mb-3 inline-block rounded-lg border border-cyan-300/30 bg-cyan-300/10 px-3 py-1 text-xs font-semibold text-cyan-100 sm:text-sm">
-          {eyebrow}
-        </p>
+        <p className="mb-2 text-sm text-soft">{eyebrow}</p>
       )}
       {/* tabIndex -1: focus moves here after a page change (usePageChangeFocus), but it is not a tab stop. */}
-      <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl">
+      <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-ink outline-none sm:text-3xl">
         {title}
       </h1>
-      {description && <p className="mt-3 max-w-3xl text-base text-slate-300">{description}</p>}
+      {description && <p className="mt-2 max-w-prose text-soft">{description}</p>}
     </header>
   )
 }

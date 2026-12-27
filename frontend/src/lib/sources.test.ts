@@ -14,7 +14,7 @@ const source = (overrides: Record<string, unknown> = {}) => ({
 describe('usableSources', () => {
   it('keeps the fields the backend returns', () => {
     expect(usableSources([source()])).toEqual({
-      sources: [{ sourceId: 1, filename: 'test-guide.pdf', pageNumber: 4, cited: true }],
+      sources: [{ sourceId: 1, filename: 'test-guide.pdf', pageNumber: 4, cited: true, origin: null }],
       skipped: 0,
     })
   })
@@ -69,6 +69,15 @@ describe('usableSources', () => {
   it('treats anything but cited === true as not cited', () => {
     for (const cited of [false, undefined, 'true', 1]) {
       expect(usableSources([source({ cited })]).sources[0].cited).toBe(false)
+    }
+  })
+
+  it('keeps only the two documented origins; anything else is unknown', () => {
+    for (const origin of ['sri_lanka', 'international']) {
+      expect(usableSources([source({ origin })]).sources[0].origin).toBe(origin)
+    }
+    for (const origin of [undefined, null, '', 'official', 'constructor', 1]) {
+      expect(usableSources([source({ origin })]).sources[0].origin).toBeNull()
     }
   })
 

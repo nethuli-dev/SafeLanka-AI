@@ -44,7 +44,7 @@ export function CitationLink({ source, text, cardId }: { source: DisplaySource; 
         event.preventDefault()
         showSourceCard(cardId)
       }}
-      className="rounded-sm font-semibold text-brand-700 underline decoration-brand-300 underline-offset-2 hover:text-brand-900 hover:decoration-brand-700"
+      className="rounded-sm font-semibold text-accent underline decoration-accent-line underline-offset-2 hover:text-accent-strong hover:decoration-accent"
     >
       {text}
     </a>
@@ -68,9 +68,9 @@ function CitationCheck({
   const more = unmatched.length - shown.length
 
   return (
-    <div className="space-y-1 text-sm text-slate-700">
+    <div className="space-y-1 text-sm text-ink">
       <p className="flex items-start gap-2">
-        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-500" />
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-soft" />
         <span>
           <span className="font-medium">{t.checkLabel}</span>
           {label}.
@@ -83,7 +83,7 @@ function CitationCheck({
           {more > 0 && t.andMore(more)}
         </p>
       )}
-      <p className="pl-6 text-slate-500">{t.checkDisclaimer}</p>
+      <p className="pl-6 text-soft">{t.checkDisclaimer}</p>
     </div>
   )
 }
@@ -97,16 +97,16 @@ function SourceCard({ source, cardId }: { source: DisplaySource; cardId: string 
       tabIndex={-1}
       // Read when a reference in the answer moves focus here.
       aria-label={`${sourceLabel(source, messages)}, ${source.cited ? t.citedState : t.notCitedState}`}
-      className="scroll-mt-24 scroll-mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-300 focus:outline-2 focus:outline-offset-2 focus:outline-brand-600"
+      className="scroll-mt-24 scroll-mb-6 rounded-lg border border-line bg-surface p-4 focus:outline-2 focus:outline-offset-2 focus:outline-accent"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="rounded-md bg-navy-950 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-200">
+        <span className="rounded-md bg-accent-soft px-2 py-0.5 text-sm font-semibold text-accent-ink">
           [{source.sourceId}]
         </span>
         <span
           className={cn(
             'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-            source.cited ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600',
+            source.cited ? 'bg-ok-soft text-ok-ink' : 'bg-sunken text-soft',
           )}
         >
           {source.cited ? (
@@ -117,11 +117,12 @@ function SourceCard({ source, cardId }: { source: DisplaySource; cardId: string 
           {source.cited ? t.cited : t.notCited}
         </span>
       </div>
-      <p className="mt-3 flex items-start gap-2 font-medium text-slate-900">
-        <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" />
+      <p className="mt-3 flex items-start gap-2 font-medium text-ink">
+        <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
         <span className="[overflow-wrap:anywhere]">{source.filename}</span>
       </p>
-      {source.pageNumber !== null && <p className="mt-1 pl-6 text-sm text-slate-600">{t.page(source.pageNumber)}</p>}
+      {source.pageNumber !== null && <p className="mt-1 pl-6 text-sm text-soft">{t.page(source.pageNumber)}</p>}
+      {source.origin && <p className="mt-1 pl-6 text-sm text-soft">{t.origin[source.origin]}</p>}
     </li>
   )
 }
@@ -150,17 +151,16 @@ export function SourceList({ sources, skipped, citationStatus, unmatched, hasLin
   const t = messages.sources
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <FileText aria-hidden="true" className="size-4 text-brand-700" />
+      <h3 id={headingId} className="text-base font-semibold text-ink">
         {/* One text node, so the accessible name is exactly "Sources (n)". */}
         {sources.length > 0 ? t.headingWithCount(sources.length) : t.heading}
       </h3>
 
       {sources.length === 0 ? (
-        <p className="text-sm text-slate-700">{t.none}</p>
+        <p className="text-sm text-ink">{t.none}</p>
       ) : (
         <>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-soft">
             {/* One text node, as before: the hint is a second sentence of the same paragraph. */}
             {hasLinks ? `${t.intro} ${t.linkHint}` : t.intro}
           </p>
@@ -174,7 +174,7 @@ export function SourceList({ sources, skipped, citationStatus, unmatched, hasLin
       )}
 
       {skipped > 0 && (
-        <p className="text-sm text-slate-600">{t.skipped(skipped)}</p>
+        <p className="text-sm text-soft">{t.skipped(skipped)}</p>
       )}
     </section>
   )

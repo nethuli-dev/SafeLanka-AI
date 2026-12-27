@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CircleAlert, CircleCheck, CircleDashed, type LucideIcon } from 'lucide-react'
 
 import { getHealth } from '../../api/health'
 import { en } from '../../i18n/messages/en'
@@ -10,10 +11,11 @@ type Status = 'checking' | 'online' | 'offline'
 /** What the hidden announcer says; kept as a kind, so it follows a language change. */
 type Announcement = 'unreachable' | 'reachableAgain' | null
 
-const DOT_CLASSES: Record<Status, string> = {
-  checking: 'bg-slate-400',
-  online: 'bg-emerald-500',
-  offline: 'bg-red-500',
+/** A different shape for each state: on phones the text is only for screen readers. */
+const LOOKS: Record<Status, { icon: LucideIcon; classes: string }> = {
+  checking: { icon: CircleDashed, classes: 'text-soft' },
+  online: { icon: CircleCheck, classes: 'text-ok-ink' },
+  offline: { icon: CircleAlert, classes: 'text-danger' },
 }
 
 /** Read out only when reachability changes, never on an ordinary page load (English texts). */
@@ -80,10 +82,11 @@ export function ApiStatus() {
     }
   }, [check, update])
 
+  const { icon: Icon, classes } = LOOKS[status]
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-300" data-testid="server-status">
-      <span aria-hidden="true" className={cn('size-2 rounded-full', DOT_CLASSES[status])} />
-      {messages.serverStatus[status]}
+    <span className={cn('relative inline-flex items-center gap-1.5 text-sm', classes)} data-testid="server-status">
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className="sr-only sm:not-sr-only">{messages.serverStatus[status]}</span>
       <span role="status" className="sr-only" data-testid="server-announcer">
         {announcement && messages.serverStatus[announcement]}
       </span>

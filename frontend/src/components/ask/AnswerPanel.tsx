@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { LoaderCircle, MessageSquareText, Sparkles } from 'lucide-react'
+import { LoaderCircle, MessageSquareText, ShieldAlert } from 'lucide-react'
 
 import type { AnswerLanguage, AskResponse, AskStatus, CitationStatus } from '../../api/types'
 import type { AskState } from '../../hooks/useAskQuestion'
@@ -9,7 +9,7 @@ import { en } from '../../i18n/messages/en'
 import { localizeApiError, localizeStatusMessage } from '../../i18n/serverText'
 import { useI18n } from '../../i18n/useI18n'
 import { answerTextLanguage, displayableResponse, languageNotices, textLanguage } from '../../lib/answerLanguage'
-import { linkableSourceIds, unmatchedCitations, usableSources } from '../../lib/sources'
+import { linkableSourceIds, unmatchedCitations, usableSources, usesInternationalSource } from '../../lib/sources'
 import { Notice } from '../ui/Notice'
 import { FormattedAnswer } from './FormattedAnswer'
 import { CitationLink, SourceList } from './SourceList'
@@ -116,10 +116,10 @@ function LanguageNotices({ question, response, requested }: { question: string; 
 function AskedQuestion({ question }: { question: string }) {
   const { messages } = useI18n()
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{messages.answer.yourQuestion}</p>
+    <div className="rounded-lg bg-sunken px-4 py-3">
+      <p className="text-sm font-medium text-soft">{messages.answer.yourQuestion}</p>
       {/* The user's own words, marked with their language so screen readers pronounce them correctly. */}
-      <p lang={textLanguage(question) ?? undefined} className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">
+      <p lang={textLanguage(question) ?? undefined} className="mt-1 whitespace-pre-wrap break-words text-sm text-ink">
         {question}
       </p>
     </div>
@@ -145,13 +145,13 @@ function AnsweredResult({ question, response, requested }: { question: string; r
       <div>
         <h3
           id="ai-answer-heading"
-          className="mb-3 inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 ring-inset"
+          className="text-lg font-semibold text-ink"
         >
-          <Sparkles aria-hidden="true" className="size-4" />
           {messages.answer.aiHeading}
         </h3>
+        {sources.length > 0 && <p className="mt-1 mb-4 text-sm text-soft">{messages.answer.intro}</p>}
         {/* lang: the answer's own language (from its text), which can differ from the interface. */}
-        <div data-testid="answer-text" lang={answerTextLanguage(response) ?? undefined} className="border-l-2 border-brand-200 pl-4 sm:pl-5">
+        <div data-testid="answer-text" lang={answerTextLanguage(response) ?? undefined} className="mt-3">
           <FormattedAnswer
             text={response.answer}
             citations={{
@@ -178,6 +178,23 @@ function AnsweredResult({ question, response, requested }: { question: string; r
         </Notice>
       )}
 
+      <section aria-labelledby={`${idPrefix}-safety-heading`} className="flex gap-3 rounded-lg border border-warn-line bg-warn-soft p-4 text-sm text-warn-ink">
+        <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <div className="space-y-1">
+          <h3 id={`${idPrefix}-safety-heading`} className="font-semibold">
+            {messages.answer.safetyHeading}
+          </h3>
+          <p>{messages.answer.disclaimer}</p>
+          {language !== 'en' && <p>{messages.translationNotice.answers}</p>}
+        </div>
+      </section>
+
+      {usesInternationalSource(sources) && (
+        <Notice tone="info" title={messages.sources.internationalTitle} announce={false}>
+          {messages.sources.internationalBody}
+        </Notice>
+      )}
+
       <SourceList
         sources={sources}
         skipped={skipped}
@@ -188,10 +205,6 @@ function AnsweredResult({ question, response, requested }: { question: string; r
         headingId={`${idPrefix}-sources-heading`}
       />
 
-      <div className="space-y-1 border-t border-slate-200 pt-4 text-sm text-slate-600">
-        <p>{messages.answer.disclaimer}</p>
-        {language !== 'en' && <p>{messages.translationNotice.answers}</p>}
-      </div>
     </article>
   )
 }
@@ -209,7 +222,7 @@ function NotAnsweredResult({ question, response, requested }: { question: string
       </Notice>
       {/* Only the search notice can apply: the fixed message is shown in the interface language. */}
       <LanguageNotices question={question} response={response} requested={requested} />
-      <p className="text-sm text-slate-600">{messages.answer.urgentInformation}</p>
+      <p className="text-sm text-soft">{messages.answer.urgentInformation}</p>
     </div>
   )
 }
@@ -220,24 +233,24 @@ function PanelContent({ state }: { state: AskState }) {
   switch (state.phase) {
     case 'idle':
       return (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-10 text-center text-sm text-slate-500">
-          <MessageSquareText aria-hidden="true" className="size-6 text-slate-400" />
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-field bg-sunken px-4 py-10 text-center text-sm text-soft">
+          <MessageSquareText aria-hidden="true" className="size-6 text-faint" />
           <p>{t.idle}</p>
         </div>
       )
 
     case 'loading':
       return (
-        <div className="space-y-3 rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+        <div className="space-y-3 rounded-lg border border-accent-line bg-accent-soft p-4 text-sm text-accent-ink">
           <p className="flex items-center gap-2 font-semibold">
             <LoaderCircle aria-hidden="true" className="size-5 shrink-0 motion-safe:animate-spin" />
             {t.loadingTitle}
           </p>
           <p>{t.loadingBody}</p>
           <div aria-hidden="true" className="space-y-2 pt-1 motion-safe:animate-pulse">
-            <div className="h-2.5 w-11/12 rounded-full bg-brand-100" />
-            <div className="h-2.5 w-4/5 rounded-full bg-brand-100" />
-            <div className="h-2.5 w-2/3 rounded-full bg-brand-100" />
+            <div className="h-2.5 w-11/12 rounded-full bg-accent-line" />
+            <div className="h-2.5 w-4/5 rounded-full bg-accent-line" />
+            <div className="h-2.5 w-2/3 rounded-full bg-accent-line" />
           </div>
         </div>
       )

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { AskResponse, AskStatus, CitationStatus } from '../../api/types'
 import type { AskState } from '../../hooks/useAskQuestion'
+import { en } from '../../i18n/messages/en'
 import { hasExactText } from '../../test/textMatchers'
 import { AnswerPanel } from './AnswerPanel'
 import { SourceList } from './SourceList'
@@ -226,6 +227,34 @@ describe('AnswerPanel', () => {
       expect(within(card(4)).getByText('Cited in answer')).toBeInTheDocument()
     })
 
+    it('labels who published each document, and only when the backend says so', () => {
+      renderPanel(
+        success(
+          withSources('A [1]. B [2].', [
+            src(1, true, { origin: 'sri_lanka' }),
+            src(2, true, { origin: 'international' }),
+            src(3, false, { origin: null }),
+            src(4, false),
+            src(5, false, { origin: 'official' as never }),
+          ]),
+        ),
+      )
+
+      expect(within(card(1)).getByText(en.sources.origin.sri_lanka)).toBeInTheDocument()
+      expect(within(card(2)).getByText(en.sources.origin.international)).toBeInTheDocument()
+      for (const n of [3, 4, 5]) expect(card(n)).not.toHaveTextContent(/Sri Lanka|International|official/i)
+    })
+
+    it.each([
+      ['cites an international source', [src(1, true, { origin: 'international' })], true],
+      ['cites nothing, and an international source was sent', [src(1, false, { origin: 'international' })], true],
+      ['cites only a Sri Lankan source', [src(1, true, { origin: 'sri_lanka' }), src(2, false, { origin: 'international' })], false],
+      ['has sources of unknown origin', [src(1, true)], false],
+    ] as [string, SourceRecord[], boolean][])('international-guidance notice when the answer %s: %#', (_name, sources, shown) => {
+      renderPanel(success(withSources('Move to higher ground.', sources)))
+      expect(screen.queryAllByText(en.sources.internationalBody)).toHaveLength(shown ? 1 : 0)
+    })
+
     it('omits the page when the backend has none, without a placeholder', () => {
       renderPanel(success(withSources('A [1].', [src(1, true, { page_number: null })])))
       expect(card(1)).not.toHaveTextContent(/page/i)
@@ -335,7 +364,7 @@ describe('AnswerPanel', () => {
 
         render(
           <SourceList
-            sources={[{ sourceId: 1, filename: 'test-guide-1.pdf', pageNumber: 2, cited: true }]}
+            sources={[{ sourceId: 1, filename: 'test-guide-1.pdf', pageNumber: 2, cited: true, origin: null }]}
             skipped={0}
             citationStatus={citationStatus as CitationStatus}
             unmatched={[]}

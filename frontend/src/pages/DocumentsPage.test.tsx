@@ -308,7 +308,7 @@ describe('DocumentsPage', () => {
       expect(values).toEqual(['test-flood-guide.pdf', '12', '48', '48'])
       expect(panel).not.toHaveTextContent(/0b7f6a52|ffffffff|hash|document id/i)
       expect(within(panel).getByRole('link', { name: 'search the documents' })).toHaveAttribute('href', '/search')
-      expect(within(panel).getByRole('link', { name: 'ask a question' })).toHaveAttribute('href', '/')
+      expect(within(panel).getByRole('link', { name: 'ask a question' })).toHaveAttribute('href', '/ask')
       expect(announcer()).toHaveTextContent('Document added: 12 pages, 48 text sections.')
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })

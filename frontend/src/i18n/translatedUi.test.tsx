@@ -16,6 +16,8 @@ import type { AskState } from '../hooks/useAskQuestion'
 import type { UploadState } from '../hooks/useDocumentUpload'
 import type { SearchState } from '../hooks/useSearch'
 import { LanguageProvider } from './LanguageProvider'
+import { CATALOGUE } from '../lib/documentCatalogue'
+import { PHOTOS } from '../lib/photos'
 import { LANGUAGE_STORAGE_KEY, type Language } from './languages'
 import type { Messages } from './messages'
 import { en } from './messages/en'
@@ -71,6 +73,13 @@ function renderIn(language: Language, ui: ReactNode) {
 const ALLOWED_LATIN = [
   'SafeLanka AI', 'SafeLanka', 'English', // the product name; the language selector's own name for English
   'AI', 'PDF', 'OCR', 'MB', 'KB', '.pdf',
+  'Google Gemini', 'Gemini API', 'Google', // service names in the privacy notice
+  // Proper names on the Library, Guide and About pages: the documents' own titles and publishers, and technologies.
+  ...CATALOGUE.flatMap(({ title, publisher }) => [title, publisher]),
+  // Photo credits on the homepage: titles, authors and licences exactly as published.
+  ...Object.values(PHOTOS).flatMap(({ title, author, licence }) => [title, author, licence]),
+  'NBRO', 'RAG', 'Google Gemini',
+  'React, TypeScript, Vite, Tailwind CSS', 'Python, FastAPI', 'Qdrant, multilingual-e5-small',
   'flood_guide.pdf', 'landslide_guide.pdf', 'guide.pdf',
 ]
 
@@ -154,9 +163,12 @@ const PDF = new File(['%PDF'], 'guide.pdf', { type: 'application/pdf' })
 
 describe('every page in every language', () => {
   const PAGES = [
-    { path: '/', section: 'ask' },
+    { path: '/', section: 'home' },
+    { path: '/ask', section: 'ask' },
     { path: '/search', section: 'search' },
     { path: '/documents', section: 'documents' },
+    { path: '/guide', section: 'guide' },
+    { path: '/about', section: 'about' },
     { path: '/no-such-page', section: 'notFound' },
   ] as const
 
@@ -174,11 +186,15 @@ describe('every page in every language', () => {
 
       const [nav] = screen.getAllByRole('navigation', { name: t.layout.mainNavigation })
       expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+        t.layout.nav.home,
         t.layout.nav.ask,
         t.layout.nav.search,
         t.layout.nav.documents,
+        t.layout.nav.guide,
+        t.layout.nav.about,
       ])
-      expect(screen.getByRole('link', { name: t.layout.homeLink })).toBeInTheDocument()
+      expect(screen.getAllByRole('link', { name: t.layout.homeLink })).toHaveLength(2) // sidebar and small screens
+      expect(screen.getByRole('group', { name: t.theme.label })).toBeInTheDocument()
       expect(screen.getByRole('link', { name: t.layout.skipToContent })).toBeInTheDocument()
       expect(screen.getByRole('contentinfo')).toHaveTextContent(t.footer.notReplacement)
       expect(await screen.findByText(t.serverStatus.online)).toBeInTheDocument()
@@ -194,20 +210,20 @@ describe('every page in every language', () => {
       expect(englishWords()).toEqual([])
     })
 
-    it.each(['/', '/search', '/documents'])('%s shows the machine-translation notice', (path) => {
+    it.each(['/', '/ask', '/search', '/documents', '/guide', '/about'])('%s shows the machine-translation notice', (path) => {
       vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'true')
       renderApp(path, language)
       expect(screen.getByText(DICTIONARIES[language].translationNotice.interface)).toBeInTheDocument()
     })
 
     it('the Ask page also says AI answers may come from English documents and are not specialist-reviewed', () => {
-      renderApp('/', language)
+      renderApp('/ask', language)
       expect(screen.getByText(DICTIONARIES[language].translationNotice.answers)).toBeInTheDocument()
     })
   })
 
   it('English pages show no translation notice', () => {
-    renderApp('/', 'en')
+    renderApp('/ask', 'en')
     expect(screen.queryByText(en.translationNotice.interface)).toBeNull()
     expect(screen.queryByText(en.translationNotice.answers)).toBeNull()
   })
@@ -246,6 +262,17 @@ describe('answers in every language', () => {
         t.answer.announce.notAnswered(t.answer.statusTitles[status], message),
       )
       expect(screen.getByText(QUESTION)).toBeInTheDocument() // the user's question is never translated
+    })
+
+    it('source origin and the international-guidance notice are in the language', () => {
+      const [first, second] = askResponse().sources
+      const response = askResponse({ sources: [{ ...first, origin: 'international' }, { ...second, origin: 'sri_lanka' }] })
+      renderIn(language, <AnswerPanel state={{ phase: 'success', question: QUESTION, response }} />)
+
+      expect(screen.getByText(t.sources.origin.international)).toBeInTheDocument()
+      expect(screen.getByText(t.sources.origin.sri_lanka)).toBeInTheDocument()
+      expect(screen.getByText(t.sources.internationalTitle)).toBeInTheDocument()
+      expect(screen.getByText(t.sources.internationalBody)).toBeInTheDocument()
     })
 
     it('status answered: AI heading, disclaimer, sources and announcement; the answer text is unchanged', () => {
@@ -464,7 +491,7 @@ describe('changing the language while a page is open', () => {
   it('updates the Ask page at once, keeping the question, the error kind and the answer', async () => {
     const user = userEvent.setup()
     vi.mocked(askQuestion).mockResolvedValue(askResponse())
-    renderApp('/', 'en')
+    renderApp('/ask', 'en')
     const select = () => screen.getAllByRole('combobox')[0]
 
     // An input error shown in English becomes Sinhala when the language changes.

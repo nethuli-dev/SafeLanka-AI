@@ -23,11 +23,11 @@ export function SearchResultCard({ result }: { result: DisplaySearchResult }) {
   const documentName = result.filename ?? t.unknownDocument
 
   return (
-    <li className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-300 sm:p-5">
+    <li className="rounded-lg border border-line bg-surface p-4 sm:p-5">
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-navy-950 text-sm font-semibold text-cyan-200"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-ink"
         >
           {result.rank}
         </span>
@@ -35,14 +35,14 @@ export function SearchResultCard({ result }: { result: DisplaySearchResult }) {
           {/* aria-label: one string, so the name is exactly "Result n: document". */}
           <h3
             aria-label={t.resultName(result.rank, documentName)}
-            className="flex items-start gap-2 font-medium text-slate-900"
+            className="flex items-start gap-2 font-medium text-ink"
           >
-            <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" />
-            <span className={result.filename ? '[overflow-wrap:anywhere]' : 'italic text-slate-600'}>{documentName}</span>
+            <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+            <span className={result.filename ? '[overflow-wrap:anywhere]' : 'italic text-soft'}>{documentName}</span>
           </h3>
-          {result.pageNumber !== null && <p className="text-sm text-slate-600">{t.page(result.pageNumber)}</p>}
+          {result.pageNumber !== null && <p className="text-sm text-soft">{t.page(result.pageNumber)}</p>}
 
-          <p id={passageId} className="whitespace-pre-line text-sm leading-6 text-slate-800 [overflow-wrap:anywhere]">
+          <p id={passageId} className="whitespace-pre-line text-sm leading-6 text-ink [overflow-wrap:anywhere]">
             {preview && !expanded ? preview : result.text}
           </p>
 
@@ -53,7 +53,7 @@ export function SearchResultCard({ result }: { result: DisplaySearchResult }) {
               aria-controls={passageId}
               aria-label={t.toggleName(expanded, result.rank)}
               onClick={() => setExpanded((value) => !value)}
-              className="inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-semibold text-brand-700 hover:text-brand-900"
+              className="inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-semibold text-accent hover:text-accent-strong"
             >
               {expanded ? (
                 <ChevronUp aria-hidden="true" className="size-4" />

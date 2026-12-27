@@ -78,9 +78,10 @@ function fixed(status: Exclude<AskStatus, 'answered'>, queryTranslated: boolean)
 
 function setup(language: Language = 'en') {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
-  const user = userEvent.setup()
+  // Every key is still typed; only the timer pause after each key is off, which made long questions time out on a busy computer.
+  const user = userEvent.setup({ delay: null })
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/ask']}>
       <App />
     </MemoryRouter>,
   )

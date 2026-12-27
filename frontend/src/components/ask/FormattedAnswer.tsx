@@ -31,11 +31,11 @@ export function FormattedAnswer({ text, citations }: { text: string; citations?:
   const blocks = formatAnswer(text)
 
   if (blocks.length === 0) {
-    return <p className="text-slate-600">{messages.answer.empty}</p>
+    return <p className="text-soft">{messages.answer.empty}</p>
   }
 
   return (
-    <div className="max-w-prose space-y-4 text-base leading-7 text-slate-900">
+    <div className="max-w-prose space-y-4 text-base leading-7 text-ink">
       {blocks.map((block, index) => {
         switch (block.kind) {
           case 'paragraph':
@@ -46,7 +46,7 @@ export function FormattedAnswer({ text, citations }: { text: string; citations?:
             )
           case 'numbered':
             return (
-              <ol key={index} className="list-decimal space-y-2 pl-6 marker:font-semibold marker:text-brand-800">
+              <ol key={index} className="list-decimal space-y-2 pl-6 marker:font-semibold marker:text-accent-ink">
                 {block.items.map((item, itemIndex) => (
                   // `value` keeps the numbers exactly as written in the answer.
                   <li key={itemIndex} value={item.number} className="whitespace-pre-line break-words pl-1">
@@ -57,7 +57,7 @@ export function FormattedAnswer({ text, citations }: { text: string; citations?:
             )
           case 'bulleted':
             return (
-              <ul key={index} className="list-disc space-y-2 pl-6 marker:text-brand-700">
+              <ul key={index} className="list-disc space-y-2 pl-6 marker:text-accent">
                 {block.items.map((item, itemIndex) => (
                   <li key={itemIndex} className="whitespace-pre-line break-words pl-1">
                     {withCitations(item, citations, `b${index}-${itemIndex}`)}

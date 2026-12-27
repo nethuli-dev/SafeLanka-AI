@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-function renderApp(path = '/') {
+function renderApp(path = '/ask') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -40,14 +40,14 @@ function navLabels() {
 }
 
 describe('App shell with the Ask page', () => {
-  it('has one answer announcer; the only other status region is the footer server announcer', async () => {
+  it("has one answer announcer; the only other status region is the top bar's server announcer", async () => {
     renderApp()
     const serverStatus = await screen.findByText('Server online')
     const announcer = screen.getByTestId('answer-announcer')
     const serverAnnouncer = screen.getByTestId('server-announcer')
 
-    expect(screen.getAllByRole('status')).toEqual([announcer, serverAnnouncer])
-    expect(within(screen.getByRole('contentinfo')).getByRole('status')).toBe(serverAnnouncer)
+    expect(screen.getAllByRole('status')).toEqual([serverAnnouncer, announcer])
+    expect(within(screen.getAllByRole('banner')[0]).getByRole('status')).toBe(serverAnnouncer)
     expect(screen.getByRole('main')).toContainElement(announcer)
     // "Server online" is visible but not live: it is not read out on every page load.
     expect(serverAnnouncer).toHaveTextContent(/^$/)
@@ -91,7 +91,7 @@ describe('routes and the document upload flag', () => {
     vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', value)
     renderApp('/documents')
 
-    expect(navLabels()).toEqual(['Ask', 'Search'])
+    expect(navLabels()).toEqual(['Home', 'Ask SafeLanka AI', 'Knowledge Library', 'Preparedness Guide', 'About the Project'])
     expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
     expect(screen.queryByText('Add documents')).not.toBeInTheDocument()
     expect(uploadDocument).not.toHaveBeenCalled()
@@ -101,7 +101,14 @@ describe('routes and the document upload flag', () => {
     vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'true')
     renderApp('/documents')
 
-    expect(navLabels()).toEqual(['Ask', 'Search', 'Documents'])
+    expect(navLabels()).toEqual([
+      'Home',
+      'Ask SafeLanka AI',
+      'Knowledge Library',
+      'Documents',
+      'Preparedness Guide',
+      'About the Project',
+    ])
     expect(await screen.findByRole('heading', { level: 1, name: 'Add documents' })).toBeInTheDocument()
     const [desktopNav] = screen.getAllByRole('navigation', { name: 'Main' })
     expect(within(desktopNav).getByRole('link', { name: 'Documents' })).toHaveAttribute('aria-current', 'page')
@@ -113,20 +120,20 @@ describe('routes and the document upload flag', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Search the documents' })).toBeInTheDocument()
     const [desktopNav] = screen.getAllByRole('navigation', { name: 'Main' })
-    expect(within(desktopNav).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
-    expect(within(desktopNav).getByRole('link', { name: 'Ask' })).not.toHaveAttribute('aria-current')
+    expect(within(desktopNav).getByRole('link', { name: 'Knowledge Library' })).toHaveAttribute('aria-current', 'page')
+    expect(within(desktopNav).getByRole('link', { name: 'Ask SafeLanka AI' })).not.toHaveAttribute('aria-current')
   })
 
   it('moves between pages from the navigation', async () => {
     vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'false')
     const user = userEvent.setup()
-    renderApp('/')
+    renderApp('/ask')
     await screen.findByText('Server online')
 
     const [desktopNav] = screen.getAllByRole('navigation', { name: 'Main' })
-    await user.click(within(desktopNav).getByRole('link', { name: 'Search' }))
+    await user.click(within(desktopNav).getByRole('link', { name: 'Knowledge Library' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Search the documents' })).toBeInTheDocument()
-    await user.click(within(desktopNav).getByRole('link', { name: 'Ask' }))
+    await user.click(within(desktopNav).getByRole('link', { name: 'Ask SafeLanka AI' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Ask a preparedness question' })).toBeInTheDocument()
   })
 
@@ -150,7 +157,7 @@ function RouterProbe() {
   return null
 }
 
-function renderAppWithProbe(path = '/') {
+function renderAppWithProbe(path = '/ask') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -180,10 +187,10 @@ describe('moving between pages: scroll, focus and announcement', () => {
   it('scrolls to the top and focuses the new page heading after a nav link', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo')
     const user = userEvent.setup()
-    renderAppWithProbe('/')
+    renderAppWithProbe('/ask')
     await screen.findByText('Server online')
 
-    await user.click(desktopLink('Search'))
+    await user.click(desktopLink('Knowledge Library'))
 
     expect(currentPath).toBe('/search')
     expect(scrollTo).toHaveBeenCalledOnce()
@@ -195,10 +202,10 @@ describe('moving between pages: scroll, focus and announcement', () => {
 
   it('announces the new page once: by focusing its only h1, with no live-region message', async () => {
     const user = userEvent.setup()
-    renderAppWithProbe('/')
+    renderAppWithProbe('/ask')
     await screen.findByText('Server online')
 
-    await user.click(desktopLink('Search'))
+    await user.click(desktopLink('Knowledge Library'))
 
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
@@ -217,17 +224,17 @@ describe('moving between pages: scroll, focus and announcement', () => {
     await screen.findByText('Server online')
     const scrollTo = vi.spyOn(window, 'scrollTo')
 
-    await user.click(desktopLink('Search'))
+    await user.click(desktopLink('Knowledge Library'))
 
     expect(scrollTo).not.toHaveBeenCalled()
-    expect(desktopLink('Search')).toHaveFocus()
+    expect(desktopLink('Knowledge Library')).toHaveFocus()
   })
 
   it("turns off the browser's own scroll restoration, so Back and Forward start at the top", async () => {
     // jsdom has no history.scrollRestoration; define it as a browser would.
     Object.defineProperty(window.history, 'scrollRestoration', { value: 'auto', writable: true, configurable: true })
     try {
-      renderAppWithProbe('/')
+      renderAppWithProbe('/ask')
       await screen.findByText('Server online')
       expect(window.history.scrollRestoration).toBe('manual')
     } finally {
@@ -237,27 +244,27 @@ describe('moving between pages: scroll, focus and announcement', () => {
 
   it('handles Back and Forward like any other page change', async () => {
     const user = userEvent.setup()
-    renderAppWithProbe('/')
+    renderAppWithProbe('/ask')
     await screen.findByText('Server online')
-    await user.click(desktopLink('Search'))
+    await user.click(desktopLink('Knowledge Library'))
     const scrollTo = vi.spyOn(window, 'scrollTo')
 
     act(() => void navigate(-1))
-    expect(currentPath).toBe('/')
+    expect(currentPath).toBe('/ask')
     expect(heading('Ask a preparedness question')).toHaveFocus()
-    expect(desktopLink('Ask')).toHaveAttribute('aria-current', 'page')
+    expect(desktopLink('Ask SafeLanka AI')).toHaveAttribute('aria-current', 'page')
     expect(document.title).toBe('Ask a question · SafeLanka AI')
 
     act(() => void navigate(1))
     expect(currentPath).toBe('/search')
     expect(heading('Search the documents')).toHaveFocus()
-    expect(desktopLink('Search')).toHaveAttribute('aria-current', 'page')
+    expect(desktopLink('Knowledge Library')).toHaveAttribute('aria-current', 'page')
     expect(scrollTo).toHaveBeenCalledTimes(2)
   })
 
   it('focuses the heading of the 404 page and of the Documents page', async () => {
     vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'true')
-    renderAppWithProbe('/')
+    renderAppWithProbe('/ask')
     await screen.findByText('Server online')
 
     act(() => void navigate('/no-such-page'))
@@ -269,11 +276,11 @@ describe('moving between pages: scroll, focus and announcement', () => {
 
   it('choosing a page in the mobile menu closes it and focuses the new heading', async () => {
     const user = userEvent.setup()
-    renderAppWithProbe('/')
+    renderAppWithProbe('/ask')
     await screen.findByText('Server online')
 
     await user.click(screen.getByRole('button', { name: 'Open menu' }))
-    await user.click(within(document.getElementById('mobile-navigation')!).getByRole('link', { name: 'Search' }))
+    await user.click(within(document.getElementById('mobile-navigation')!).getByRole('link', { name: 'Knowledge Library' }))
 
     expect(document.getElementById('mobile-navigation')).toBeNull()
     expect(heading('Search the documents')).toHaveFocus()
@@ -294,7 +301,7 @@ describe('moving between pages: scroll, focus and announcement', () => {
       invalid_citations: [],
     })
     const user = userEvent.setup()
-    renderAppWithProbe('/')
+    renderAppWithProbe('/ask')
     await screen.findByText('Server online')
     const scrollTo = vi.spyOn(window, 'scrollTo')
 
@@ -310,7 +317,7 @@ describe('moving between pages: scroll, focus and announcement', () => {
 
     const card = within(sources).getAllByRole('listitem').find((item) => item.getAttribute('aria-label')?.startsWith('Source 2:'))!
     expect(card).toHaveFocus()
-    expect(currentPath).toBe('/')
+    expect(currentPath).toBe('/ask')
     expect(scrollTo).not.toHaveBeenCalled()
     expect(heading('Ask a preparedness question')).not.toHaveFocus()
   })
@@ -321,9 +328,12 @@ describe('source wording (C1)', () => {
   const OVERCLAIM = /official (pdf )?documents|grounded in official|uploaded official/i
 
   it.each([
-    ['/', 'Ask a preparedness question'],
+    ['/', 'Be prepared. Stay informed.'],
+    ['/ask', 'Ask a preparedness question'],
     ['/search', 'Search the documents'],
     ['/documents', 'Add documents'],
+    ['/guide', 'Find guidance by hazard'],
+    ['/about', 'How SafeLanka AI works'],
   ])('%s makes no claim that the knowledge base holds only official documents, and keeps its safety notices', async (path, title) => {
     vi.stubEnv('VITE_ENABLE_DOCUMENT_UPLOAD', 'true')
     renderApp(path)

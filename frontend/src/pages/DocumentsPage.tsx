@@ -120,12 +120,12 @@ export function DocumentsPage() {
       <TranslationNotice className="mb-6" />
 
       {/* minmax(0,1fr): the file input has a fixed minimum width that must not widen the page on phones. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card aria-labelledby="upload-heading">
-          <h2 id="upload-heading" className="text-base font-semibold text-slate-900">
+          <h2 id="upload-heading" className="text-base font-semibold text-ink">
             {t.uploadHeading}
           </h2>
-          <ul id={rulesId} className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          <ul id={rulesId} className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink">
             <li>{t.rule1(UPLOAD_MAX_PAGES)}</li>
             <li>{t.rule2}</li>
             <li>{t.rule3}</li>
@@ -142,14 +142,14 @@ export function DocumentsPage() {
               onDrop={handleDrop}
               data-testid="upload-dropzone"
               className={cn(
-                'rounded-xl border-2 border-dashed p-6 text-center transition-colors',
-                dragging ? 'border-brand-600 bg-brand-50' : 'border-slate-300 bg-slate-50 hover:border-brand-300',
+                'rounded-lg border-2 border-dashed p-6 text-center transition-colors',
+                dragging ? 'border-accent bg-accent-soft' : 'border-field bg-sunken hover:border-accent-line',
               )}
             >
-              <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-navy-950 text-cyan-300">
+              <span className="mx-auto flex size-12 items-center justify-center rounded-lg bg-accent-soft text-accent-ink">
                 <FileText aria-hidden="true" className="size-6" />
               </span>
-              <label htmlFor={inputId} className="mt-2 block text-sm font-semibold text-slate-900">
+              <label htmlFor={inputId} className="mt-2 block text-sm font-semibold text-ink">
                 {t.chooseLabel}
               </label>
               <input
@@ -161,20 +161,20 @@ export function DocumentsPage() {
                 onChange={handleInput}
                 aria-describedby={[rulesId, file && selectedId, fileError && fileErrorId].filter(Boolean).join(' ')}
                 aria-invalid={fileError !== null}
-                className="mx-auto mt-2 block max-w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-700 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-800 disabled:opacity-60"
+                className="mx-auto mt-2 block max-w-full text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-2 file:text-sm file:font-semibold file:text-on-accent hover:file:bg-accent-strong disabled:opacity-60"
               />
-              <p className="mt-2 text-sm text-slate-600">{t.dropHint}</p>
+              <p className="mt-2 text-sm text-soft">{t.dropHint}</p>
             </div>
 
             {file && (
               // One text node: it is also the input's description, and a screen reader must not run "Selected:" into the name.
-              <p id={selectedId} className="text-sm text-slate-700 [overflow-wrap:anywhere]" data-testid="selected-file">
+              <p id={selectedId} className="text-sm text-ink [overflow-wrap:anywhere]" data-testid="selected-file">
                 {t.selected(file.name, formatFileSize(file.size, messages))}
               </p>
             )}
 
             {fileError && (
-              <p id={fileErrorId} role="alert" className="text-sm font-medium text-red-700">
+              <p id={fileErrorId} role="alert" className="text-sm font-medium text-danger">
                 {describeFileError(fileError, messages)}
               </p>
             )}
@@ -200,7 +200,7 @@ export function DocumentsPage() {
         </Card>
 
         <Card aria-labelledby="upload-status-heading">
-          <h2 id="upload-status-heading" className="mb-4 text-base font-semibold text-slate-900">
+          <h2 id="upload-status-heading" className="mb-4 text-base font-semibold text-ink">
             {t.statusHeading}
           </h2>
           <UploadStatusPanel state={state} />

@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'r
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Header } from './Header'
+import { Sidebar } from './Sidebar'
 
 let navigate: NavigateFunction
 let currentPath = ''
@@ -20,10 +21,14 @@ function RouterProbe() {
   return null
 }
 
-function setup(path = '/') {
+/** The menu's pages, in order, with uploads turned off. */
+const PAGES = ['Home', 'Ask SafeLanka AI', 'Knowledge Library', 'Preparedness Guide', 'About the Project']
+
+function setup(path = '/ask') {
   const user = userEvent.setup()
   render(
     <MemoryRouter initialEntries={[path]}>
+      <Sidebar />
       <Header />
       <RouterProbe />
     </MemoryRouter>,
@@ -55,7 +60,7 @@ describe('Header mobile menu', () => {
     await user.click(toggle())
     expect(toggle()).toHaveAccessibleName('Close menu')
     expect(toggle()).toHaveAttribute('aria-expanded', 'true')
-    expect(within(mobileMenu()!).getAllByRole('link').map((link) => link.textContent)).toEqual(['Ask', 'Search'])
+    expect(within(mobileMenu()!).getAllByRole('link').map((link) => link.textContent)).toEqual(PAGES)
 
     await user.click(toggle())
     expect(mobileMenu()).toBeNull()
@@ -78,12 +83,12 @@ describe('Header mobile menu', () => {
     const { user, toggle, mobileMenu } = setup()
 
     await user.click(toggle())
-    within(mobileMenu()!).getByRole('link', { name: 'Search' }).focus()
+    within(mobileMenu()!).getByRole('link', { name: 'Knowledge Library' }).focus()
     await user.keyboard('{Escape}')
 
     expect(mobileMenu()).toBeNull()
     expect(toggle()).toHaveFocus()
-    expect(currentPath).toBe('/')
+    expect(currentPath).toBe('/ask')
   })
 
   it('ignores other keys while open', async () => {
@@ -99,7 +104,7 @@ describe('Header mobile menu', () => {
     const { user, toggle, mobileMenu } = setup()
 
     await user.click(toggle())
-    await user.click(within(mobileMenu()!).getByRole('link', { name: 'Search' }))
+    await user.click(within(mobileMenu()!).getByRole('link', { name: 'Knowledge Library' }))
 
     expect(currentPath).toBe('/search')
     expect(mobileMenu()).toBeNull()
@@ -107,14 +112,14 @@ describe('Header mobile menu', () => {
   })
 
   it('closes on Back and Forward, and does not reopen when returning to the page it was opened on', async () => {
-    const { user, toggle, mobileMenu } = setup('/')
+    const { user, toggle, mobileMenu } = setup('/ask')
 
-    await user.click(within(screen.getAllByRole('navigation', { name: 'Main' })[0]).getByRole('link', { name: 'Search' }))
+    await user.click(within(screen.getAllByRole('navigation', { name: 'Main' })[0]).getByRole('link', { name: 'Knowledge Library' }))
     await user.click(toggle())
     expect(mobileMenu()).not.toBeNull()
 
     act(() => void navigate(-1))
-    expect(currentPath).toBe('/')
+    expect(currentPath).toBe('/ask')
     expect(mobileMenu()).toBeNull()
 
     act(() => void navigate(1))
@@ -124,7 +129,7 @@ describe('Header mobile menu', () => {
 
   it('Escape does nothing while the menu is closed', async () => {
     const { user, desktopNav } = setup()
-    const askLink = within(desktopNav()).getByRole('link', { name: 'Ask' })
+    const askLink = within(desktopNav()).getByRole('link', { name: 'Ask SafeLanka AI' })
     askLink.focus()
     await user.keyboard('{Escape}')
     expect(askLink).toHaveFocus()
@@ -133,22 +138,41 @@ describe('Header mobile menu', () => {
 
 describe('Header desktop navigation', () => {
   it('lists the pages, marks the current one and navigates without the mobile menu', async () => {
-    const { user, desktopNav, mobileMenu } = setup('/')
+    const { user, desktopNav, mobileMenu } = setup('/ask')
 
     const links = within(desktopNav()).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['Ask', 'Search'])
-    expect(within(desktopNav()).getByRole('link', { name: 'Ask' })).toHaveAttribute('aria-current', 'page')
+    expect(links.map((link) => link.textContent)).toEqual(PAGES)
+    expect(within(desktopNav()).getByRole('link', { name: 'Ask SafeLanka AI' })).toHaveAttribute('aria-current', 'page')
 
-    await user.click(within(desktopNav()).getByRole('link', { name: 'Search' }))
+    await user.click(within(desktopNav()).getByRole('link', { name: 'Knowledge Library' }))
     expect(currentPath).toBe('/search')
-    expect(within(desktopNav()).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
-    expect(within(desktopNav()).getByRole('link', { name: 'Ask' })).not.toHaveAttribute('aria-current')
+    expect(within(desktopNav()).getByRole('link', { name: 'Knowledge Library' })).toHaveAttribute('aria-current', 'page')
+    expect(within(desktopNav()).getByRole('link', { name: 'Ask SafeLanka AI' })).not.toHaveAttribute('aria-current')
     expect(mobileMenu()).toBeNull()
   })
 
-  it('keeps the home link working', async () => {
+  it('keeps the home links working: the sidebar logo and the one shown on small screens', async () => {
     const { user } = setup('/search')
-    await user.click(screen.getByRole('link', { name: 'SafeLanka AI home' }))
-    expect(currentPath).toBe('/')
+    const homeLinks = screen.getAllByRole('link', { name: 'SafeLanka AI home' })
+    expect(homeLinks).toHaveLength(2)
+    for (const link of homeLinks) {
+      await user.click(within(screen.getAllByRole('navigation', { name: 'Main' })[0]).getByRole('link', { name: 'Knowledge Library' }))
+      expect(currentPath).toBe('/search')
+      await user.click(link)
+      expect(currentPath).toBe('/')
+    }
+  })
+
+  it.each([
+    ['/', 'Home'],
+    ['/ask', 'Ask SafeLanka AI'],
+    ['/search', 'Knowledge Library'],
+    ['/guide', 'Preparedness Guide'],
+    ['/about', 'About the Project'],
+    ['/no-such-page', 'Page not found'],
+  ])('%s: the top bar names the section, without adding a second heading', (path, title) => {
+    setup(path)
+    expect(screen.getByTestId('section-title')).toHaveTextContent(title)
+    expect(screen.queryByRole('heading')).toBeNull()
   })
 })

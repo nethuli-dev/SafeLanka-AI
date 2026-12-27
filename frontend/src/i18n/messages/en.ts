@@ -12,6 +12,7 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 export const en = {
   common: {
     cancel: 'Cancel',
+    newTab: 'opens in a new tab',
     /** Browser tab title for a page. */
     pageTitle: (page: string) => `${page} · SafeLanka AI`,
     charactersUsed: (length: number, max: number) => `${length} / ${max} characters`,
@@ -27,14 +28,24 @@ export const en = {
     closeMenu: 'Close menu',
     tagline: 'An AI-powered Disaster Preparedness & Emergency Knowledge Assistant for Sri Lanka',
     nav: {
-      ask: 'Ask',
-      search: 'Search',
+      home: 'Home',
+      ask: 'Ask SafeLanka AI',
+      search: 'Knowledge Library',
       documents: 'Documents',
+      guide: 'Preparedness Guide',
+      about: 'About the Project',
     },
   },
 
   languageSelector: {
     label: 'Language',
+  },
+
+  theme: {
+    label: 'Theme',
+    light: 'Light',
+    dark: 'Dark',
+    system: 'System',
   },
 
   footer: {
@@ -55,6 +66,19 @@ export const en = {
   emergency: {
     title: 'In an emergency',
     body: 'Follow instructions from the Disaster Management Centre and your local authorities. SafeLanka AI does not issue live alerts.',
+  },
+
+  /** Shown on the Ask page, in every language, before a question is sent. */
+  privacy: {
+    title: 'Before you ask: how your question is used',
+    sentToGoogle:
+      'Your question is sent to Google Gemini, an AI service from Google, to generate an answer. Relevant excerpts from the documents may be sent with it.',
+    googleUse:
+      'Under Google’s terms for the unpaid Gemini API, Google may use what is sent, and the answers, to improve its services. Human reviewers may also read them.',
+    doNotShare:
+      'Do not include passwords, personal identification details (such as national identity card or passport numbers), confidential information or other sensitive personal information.',
+    translations:
+      'The Sinhala and Tamil versions of this website were translated with machine assistance and still need review by native speakers.',
   },
 
   /** Shown only when Sinhala or Tamil is selected. */
@@ -97,7 +121,7 @@ export const en = {
     pageTitle: 'Ask a question',
     heading: 'Ask a preparedness question',
     description:
-      'Ask about floods, landslides, cyclones and other hazards in Sri Lanka. Answers are AI-generated using available knowledge-base information, and show the sources they used.',
+      'Ask about floods, landslides, thunderstorms and tsunamis. Answers are AI-generated using available knowledge-base information, and show the sources they used.',
     questionLabel: 'Your question',
     questionHint: 'English, Sinhala or Tamil. For example: “What should I do when a flood warning is issued?”',
     placeholder: 'Type your question here',
@@ -122,13 +146,15 @@ export const en = {
     idle: 'Your answer and the sources it is based on will appear here.',
     loadingTitle: 'Searching the knowledge base and preparing an answer…',
     loadingBody:
-      'This usually takes a few seconds. The first question after the server restarts can take longer while the search model loads.',
+      'The time this takes can vary. The first question after the server restarts can take longer while the search model loads.',
     cancelledTitle: 'Request cancelled',
     cancelledBody: 'Your question is still in the box above, so you can ask it again when you are ready.',
     errorTitle: 'Your question could not be answered',
     errorKept: 'Your question has been kept, so you can try again.',
     yourQuestion: 'Your question',
     aiHeading: 'AI-generated answer',
+    intro: 'Written by AI from the document passages listed under Sources. Check them before you rely on it.',
+    safetyHeading: 'Important safety information',
     cautionTitle: 'Check this answer carefully',
     empty: 'The answer was empty.',
     disclaimer:
@@ -205,6 +231,13 @@ export const en = {
       count === 1
         ? '1 source could not be shown because its details were incomplete.'
         : `${count} sources could not be shown because their details were incomplete.`,
+    origin: {
+      sri_lanka: 'Published in Sri Lanka',
+      international: 'International reference, not Sri Lankan guidance',
+    },
+    internationalTitle: 'This answer uses international guidance',
+    internationalBody:
+      'Some of it comes from documents published outside Sri Lanka. It is not official Sri Lankan advice, and services it mentions may not exist here. Follow Sri Lankan authorities first.',
   },
 
   search: {
@@ -369,10 +402,185 @@ export const en = {
     noUsableText: 'No usable text chunks could be created.',
   },
 
+  home: {
+    pageTitle: 'Home',
+    heading: 'Be prepared. Stay informed.',
+    description: 'Your AI-powered disaster preparedness and emergency knowledge assistant for Sri Lanka.',
+    askButton: 'Ask a question',
+    libraryButton: 'Browse the Knowledge Library',
+    sourcesNote:
+      'Answers are generated by AI from the documents in the knowledge base, and each one lists the sources it used. If the documents do not cover your question, you are told so.',
+    topicsHeading: 'Start with a common question',
+    topicsIntro: 'Choose one to open it in the question box. You can change it before you ask.',
+    cards: {
+      floods: {
+        title: 'Flood preparedness',
+        text: 'What causes floods, and planning for before, during and after one.',
+      },
+      landslides: {
+        title: 'Landslide safety',
+        text: 'Warning signs in the ground and buildings, and how early warnings work.',
+      },
+      lightning: {
+        title: 'Lightning and thunderstorms',
+        text: 'Finding shelter, and what to avoid touching or using during a storm.',
+      },
+      tsunami: {
+        title: 'Tsunami preparedness',
+        text: 'Natural warning signs, evacuation routes and moving to high ground.',
+      },
+    },
+    prepareHeading: 'Prepare before an emergency',
+    prepareIntro: 'Start with what the documents say about supplies, planning and local hazards.',
+    prepare: {
+      kit: {
+        title: 'Household emergency kit',
+        text: 'Open an example question about what a kit should contain.',
+      },
+      plan: {
+        title: 'Family emergency plan',
+        text: 'See where the documents cover family communication and a place to meet.',
+      },
+      guide: {
+        title: 'Disaster preparedness resources',
+        text: 'See what each document covers, and on which page.',
+      },
+      library: {
+        title: 'Knowledge Library',
+        text: 'Search the documents, or open the original PDFs.',
+      },
+    },
+    /** Descriptions of the photographs, for people who cannot see them. */
+    photos: {
+      hero: 'Grassy ridge above misty green mountains at Ella Gap, Sri Lanka',
+      floods: 'Muddy, rain-swollen river between trees in Sri Lanka during the monsoon',
+      landslides: 'Steep green hillside with exposed rock and low cloud near Ella, Sri Lanka',
+      lightning: 'Branched lightning bolt striking beyond dark water at night',
+      tsunami: 'Waves reaching the palm-lined beach at Mirissa, Sri Lanka',
+      kit: 'Open red first aid bag filled with supplies',
+      plan: 'Hands holding a pen over an open notebook on a desk',
+    },
+    photoCredits: 'Photo credits',
+    photoNote:
+      'The photos illustrate each topic and do not show current conditions. All have been cropped and resized. The lightning photo was taken in the United States.',
+    howHeading: 'How it works',
+    how1: 'Ask in English, Sinhala or Tamil.',
+    how2: 'SafeLanka AI finds the most relevant passages in its documents.',
+    how3: 'AI writes an answer from those passages, with numbered references you can check.',
+    aboutLink: 'More about how answers are made',
+    guideLink: 'See what the documents cover',
+  },
+
+  library: {
+    heading: 'Documents prepared for this project',
+    intro:
+      'These four public documents were chosen for the local demonstration. This page cannot tell which documents are loaded on the server you are using, so search to see what it contains.',
+    addDocument: 'Add a document',
+    topic: 'Topic',
+    origin: 'Origin',
+    year: 'Year',
+    length: 'Length',
+    language: 'Language',
+    english: 'English',
+    openOriginal: 'Open the original PDF',
+    pages: (count: number) => (count === 1 ? '1 page' : `${count} pages`),
+  },
+
+  guide: {
+    pageTitle: 'Preparedness Guide',
+    heading: 'Find guidance by hazard',
+    description:
+      'See what each document covers and on which page, then open the original or ask a question about it.',
+    limitsTitle: 'Check where the guidance comes from',
+    limitsBody:
+      'Only the landslide document was published in Sri Lanka. The others come from the United States: some alerts, services and insurance schemes they mention do not exist here. Follow Sri Lankan authorities first.',
+    topicsNavigation: 'Guide topics',
+    coversHeading: 'What the documents cover',
+    askAbout: 'Ask about this',
+    generalNote: 'No document is only about general preparedness. These parts of the other documents cover it.',
+    pages: (from: number, to: number) => (from === to ? `Page ${from}` : `Pages ${from}–${to}`),
+    topics: {
+      floods: {
+        overview: 'What causes floods, and the main ways to protect yourself',
+        before: 'Before a flood: knowing your risk, alerts, an evacuation plan and supplies',
+        during: 'During a flood: when to leave, reaching higher ground and staying out of floodwater',
+        after: 'After a flood: returning home, drinking water, electrical hazards and cleaning up',
+      },
+      landslides: {
+        areas: 'The districts expected to be at risk during the 2021 southwest monsoon',
+        warnings: 'How NBRO issues landslide early warnings, and how to request a site inspection',
+        signs: 'Warning signs in the ground, buildings, trees and springs',
+        before: 'Before the rainy season: drains, ground cracks and unstable slopes near your home',
+        during: 'During intense rain: staying alert and keeping away from unstable slopes',
+        danger: 'If you suspect immediate danger: who to tell, and when it is safe to return',
+      },
+      lightning: {
+        overview: 'Finding shelter when a thunderstorm warning is issued',
+        before: 'Before a storm: sturdy shelter, trees near your home and surge protection',
+        during: 'During a storm: staying indoors, and what to avoid touching or using',
+        after: 'After a storm: checking forecasts, and fallen power lines and trees',
+      },
+      tsunami: {
+        overview: 'What a tsunami is, and its natural warning signs',
+        before: 'Before a tsunami: local risk, evacuation routes and a family plan',
+        during: 'During a tsunami: earthquakes, moving to high ground and what to do in a boat',
+        after: 'After a tsunami: areas to avoid, floodwater and electrical hazards',
+      },
+      general: {
+        supplies: 'Emergency supplies, medicines, important documents and an evacuation plan',
+        contact: 'A family communication plan and a place to meet',
+      },
+    },
+  },
+
+  about: {
+    pageTitle: 'About the Project',
+    heading: 'How SafeLanka AI works',
+    description:
+      'A portfolio project that shows how AI can make disaster-preparedness documents easier to use. It is not an official service.',
+    whyHeading: 'Why it was built',
+    why1:
+      'Preparedness advice is often spread across long PDF documents. SafeLanka AI lets people ask a question in their own words and see which document and page the answer came from.',
+    why2: 'It is meant for learning and preparing before an emergency, not for use during one.',
+    howHeading: 'How an answer is made',
+    howIntro:
+      'The method is called retrieval-augmented generation (RAG): the AI is given passages from the documents and told to answer only from them.',
+    how1:
+      'Each PDF is split into short passages, and each passage is stored with a numerical description of its meaning.',
+    how2:
+      'Your question is described in the same way and compared with the stored passages to find the closest ones.',
+    how3: 'Those passages and your question are sent to Google Gemini, which writes the answer.',
+    how4: 'Each reference in the answer is checked against the passages that were sent.',
+    citationsHeading: 'Sources and citations',
+    citations1:
+      'Numbers such as [1] in an answer link to the document and page they refer to. A reference that matches no source is pointed out.',
+    citations2:
+      'A matching reference shows where a statement came from. It does not prove that the statement is correct, so read the original for anything important.',
+    languagesHeading: 'Languages',
+    languages1:
+      'The documents are in English. Questions can be asked in English, Sinhala or Tamil, but Sinhala and Tamil questions may find less relevant passages.',
+    languages2:
+      'The Sinhala and Tamil text on this website is machine-assisted, and answers in those languages are written by AI. Neither has been independently reviewed.',
+    technologyHeading: 'Technology',
+    technology: {
+      frontend: 'Website',
+      backend: 'Server',
+      search: 'Document search',
+      ai: 'AI model',
+    },
+    limitsHeading: 'Limits',
+    limit1: 'It does not monitor weather, rivers or hazards, and it does not issue warnings.',
+    limit2:
+      'It knows only the documents in its knowledge base. The demonstration set has four documents, three of them from the United States.',
+    limit3: 'AI answers can be wrong or incomplete, even when their references match.',
+    limit4: 'Scanned PDFs cannot be read.',
+    limit5: 'There are no user accounts, so adding documents is turned off by default.',
+  },
+
   notFound: {
     pageTitle: 'Page not found',
     heading: 'Page not found',
     body: 'The page you are looking for does not exist or has moved.',
-    back: 'Back to Ask',
+    back: 'Go to Home',
   },
 }

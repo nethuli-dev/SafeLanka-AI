@@ -55,8 +55,8 @@ function PanelContent({ state }: { state: UploadState }) {
   switch (state.phase) {
     case 'idle':
       return (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-8 text-center text-sm text-slate-500">
-          <FileUp aria-hidden="true" className="size-6 text-slate-400" />
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-field bg-sunken px-4 py-8 text-center text-sm text-soft">
+          <FileUp aria-hidden="true" className="size-6 text-faint" />
           <p>{t.idle}</p>
         </div>
       )
@@ -64,7 +64,7 @@ function PanelContent({ state }: { state: UploadState }) {
     case 'uploading': {
       const percent = state.progress === null ? null : Math.round(state.progress * 100)
       return (
-        <div className="space-y-2 rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+        <div className="space-y-2 rounded-lg border border-accent-line bg-accent-soft p-4 text-sm text-accent-ink">
           <p id="upload-progress-label" className="font-semibold [overflow-wrap:anywhere]">
             {t.uploading(state.file.name)}
           </p>
@@ -73,7 +73,7 @@ function PanelContent({ state }: { state: UploadState }) {
             aria-labelledby="upload-progress-label"
             max={100}
             {...(percent === null ? {} : { value: percent })}
-            className="h-2 w-full accent-brand-700"
+            className="h-2 w-full accent-accent"
           />
           <p>{percent === null ? t.sending : t.percentSent(percent)}</p>
         </div>
@@ -82,11 +82,11 @@ function PanelContent({ state }: { state: UploadState }) {
 
     case 'processing':
       return (
-        <div className="space-y-2 rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+        <div className="space-y-2 rounded-lg border border-accent-line bg-accent-soft p-4 text-sm text-accent-ink">
           <p id="upload-processing-label" className="font-semibold">
             {t.processingTitle}
           </p>
-          <progress aria-labelledby="upload-processing-label" max={100} className="h-2 w-full accent-brand-700" />
+          <progress aria-labelledby="upload-processing-label" max={100} className="h-2 w-full accent-accent" />
           <p>{t.processingBody}</p>
         </div>
       )
@@ -110,7 +110,7 @@ function PanelContent({ state }: { state: UploadState }) {
     case 'success': {
       const { response } = state
       return (
-        <div className="space-y-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
+        <div className="space-y-4 rounded-lg border border-ok-line bg-ok-soft p-4 text-sm text-ok-ink">
           <p className="flex items-center gap-2 font-semibold">
             <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
             {t.successTitle}
@@ -131,7 +131,7 @@ function PanelContent({ state }: { state: UploadState }) {
               {t.nextSearch}
             </Link>
             {t.nextBetween}
-            <Link to="/" className="font-semibold underline underline-offset-2">
+            <Link to="/ask" className="font-semibold underline underline-offset-2">
               {t.nextAsk}
             </Link>
             {t.nextAfter}

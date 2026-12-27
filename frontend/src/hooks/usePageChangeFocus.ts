@@ -11,6 +11,9 @@ import { useLocation } from 'react-router'
  * in-page jumps (such as a citation moving focus to its source card) are left
  * alone, so focus never moves while someone is working within a page.
  *
+ * A link to a section of another page (`/guide#guide-general`) goes to that
+ * section and focuses its heading instead, if the section exists.
+ *
  * Back and Forward also start at the top: pages do not keep their content when
  * left (see the frontend README), so an old scroll position would not match
  * what is on screen. The browser's own scroll restoration is turned off so it
@@ -19,7 +22,7 @@ import { useLocation } from 'react-router'
  * Page headings have tabIndex -1 so they can take focus without becoming tab stops.
  */
 export function usePageChangeFocus(mainRef: RefObject<HTMLElement | null>) {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   const previousPathname = useRef(pathname)
 
   useLayoutEffect(() => {
@@ -33,7 +36,14 @@ export function usePageChangeFocus(mainRef: RefObject<HTMLElement | null>) {
 
     window.scrollTo(0, 0)
     const main = mainRef.current
+    const section = hash ? document.getElementById(hash.slice(1)) : null
+    const sectionHeading = section && main?.contains(section) ? section.querySelector<HTMLElement>('h2[tabindex="-1"]') : null
+    if (section && sectionHeading) {
+      section.scrollIntoView()
+      sectionHeading.focus({ preventScroll: true })
+      return
+    }
     const target = main?.querySelector<HTMLElement>('h1[tabindex="-1"]') ?? main
     target?.focus({ preventScroll: true })
-  }, [pathname, mainRef])
+  }, [pathname, hash, mainRef])
 }

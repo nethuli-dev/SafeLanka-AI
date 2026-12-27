@@ -27,7 +27,7 @@ function serve(bodies: Record<string, unknown>) {
   })
 }
 
-function setup(language: Language, path = '/') {
+function setup(language: Language, path = '/ask') {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
   const user = userEvent.setup()
   render(
@@ -38,6 +38,16 @@ function setup(language: Language, path = '/') {
   const t = DICTIONARIES[language]
   const box = () => screen.getByRole('textbox', { name: t.ask.questionLabel })
   return { user, t, box }
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+/** The question box, whatever the language. */
+const promptBox = () => screen.getByRole('textbox')
+
+/** Use the language selector in the header, as a user would. */
+async function switchTo(user: User, language: Language) {
+  await user.selectOptions(screen.getAllByRole('combobox')[0], language)
 }
 
 const askRequests = (spy: ReturnType<typeof serve>) => spy.mock.calls.filter(([config]) => config.url === '/api/ask')
@@ -148,6 +158,84 @@ describe('topic picker', () => {
     expect(box()).toHaveValue(t.topics.tsunami.question)
     expect(box()).toHaveFocus()
     expect(askRequests(spy)).toHaveLength(0)
+  })
+
+  it('a picked example follows every language change at once, and is asked in the language shown', async () => {
+    const spy = serve({ '/api/ask': { status: 'no_documents', answer: en.answer.statusMessages.no_documents } })
+    const { user, t } = setup('en')
+    await user.click(screen.getByRole('button', { name: t.topics.landslides.title }))
+
+    for (const language of ['si', 'ta', 'en', 'ta'] as const) {
+      await switchTo(user, language)
+      expect(promptBox()).toHaveValue(DICTIONARIES[language].topics.landslides.question)
+    }
+    expect(askRequests(spy)).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: ta.ask.submit }))
+    expect(askRequests(spy)[0][0].data).toEqual({ question: ta.topics.landslides.question, language: 'ta' })
+  })
+
+  it.each([
+    ['typed text', async (user: User) => user.type(promptBox(), 'Is my road safe?'), 'Is my road safe?'],
+    [
+      'an example the user edited',
+      async (user: User) => {
+        await user.click(screen.getByRole('button', { name: en.topics.landslides.title }))
+        await user.type(promptBox(), ' In Kandy.')
+      },
+      `${en.topics.landslides.question} In Kandy.`,
+    ],
+    [
+      'typed text identical to an example',
+      async (user: User) => user.type(promptBox(), en.topics.landslides.question),
+      en.topics.landslides.question,
+    ],
+    [
+      'an example the user deleted',
+      async (user: User) => {
+        await user.click(screen.getByRole('button', { name: en.topics.landslides.title }))
+        await user.clear(promptBox())
+      },
+      '',
+    ],
+  ])('never changes %s when the language changes', async (_name, write, expected) => {
+    const spy = serve({})
+    const { user } = setup('en')
+    await write(user)
+
+    for (const language of ['si', 'ta', 'en'] as const) {
+      await switchTo(user, language)
+      expect(promptBox()).toHaveValue(expected)
+    }
+    expect(askRequests(spy)).toHaveLength(0)
+  })
+
+  it('switching the language updates all the text around the question box at once', async () => {
+    serve({})
+    const { user } = setup('en')
+    const form = promptBox().closest('form')!
+
+    for (const language of ['en', 'si', 'ta', 'en'] as const) {
+      const t = DICTIONARIES[language]
+      await switchTo(user, language)
+
+      const box = screen.getByRole('textbox', { name: t.ask.questionLabel })
+      expect(box).toHaveAttribute('placeholder', t.ask.placeholder)
+      expect(box).toHaveAccessibleDescription(
+        [t.ask.questionHint, t.privacy.doNotShare, t.common.charactersUsed(0, 1000)].join(' '),
+      )
+      expect(within(form).getByRole('button', { name: t.ask.submit })).toBeInTheDocument()
+      const picker = screen.getByRole('region', { name: t.topics.heading })
+      for (const key of ['floods', 'landslides', 'lightning', 'tsunami', 'general'] as const) {
+        expect(within(picker).getByRole('button', { name: t.topics[key].title })).toHaveAccessibleDescription(
+          t.topics[key].question,
+        )
+      }
+      if (language !== 'en') {
+        const text = `${form.textContent} ${picker.textContent} ${box.getAttribute('placeholder')}`
+        expect(text.replace(/SafeLanka AI|Google Gemini|Gemini API|Google|AI/g, '').match(/[A-Za-z]{2,}/g)).toBeNull()
+      }
+    }
   })
 
   it('replaces the typed question and clears an input error', async () => {

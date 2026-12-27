@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FocusEvent } from 'react'
+import { useLayoutEffect, useRef, type FocusEvent } from 'react'
 
 /**
  * Keep keyboard focus when a Cancel button disappears.
@@ -12,7 +12,7 @@ export function useCancelFocusReturn(busy: boolean) {
   const submitRef = useRef<HTMLButtonElement>(null)
   const cancelHasFocusRef = useRef(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (busy || !cancelHasFocusRef.current) return
     cancelHasFocusRef.current = false
     const active = document.activeElement

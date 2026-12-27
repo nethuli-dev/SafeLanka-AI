@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react'
-import { CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, Info, Siren, TriangleAlert, type LucideIcon } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 
-type NoticeTone = 'info' | 'warning' | 'error' | 'success'
+type NoticeTone = 'info' | 'warning' | 'error' | 'success' | 'emergency' | 'quiet'
 
 const TONES: Record<NoticeTone, { icon: LucideIcon; classes: string }> = {
-  info: { icon: Info, classes: 'border-brand-200 bg-brand-50 text-brand-900' },
-  warning: { icon: TriangleAlert, classes: 'border-amber-300 bg-amber-50 text-amber-950' },
-  error: { icon: CircleAlert, classes: 'border-red-300 bg-red-50 text-red-900' },
-  success: { icon: CircleCheck, classes: 'border-emerald-300 bg-emerald-50 text-emerald-950' },
+  info: { icon: Info, classes: 'border-info-line bg-info-soft text-info-ink' },
+  warning: { icon: TriangleAlert, classes: 'border-warn-line bg-warn-soft text-warn-ink' },
+  error: { icon: CircleAlert, classes: 'border-danger-line bg-danger-soft text-danger-ink' },
+  success: { icon: CircleCheck, classes: 'border-ok-line bg-ok-soft text-ok-ink' },
+  // What to do in an emergency: always the same look, and not an error.
+  emergency: { icon: Siren, classes: 'border-danger-line border-l-4 border-l-danger bg-surface text-ink [&>svg]:text-danger' },
+  // Standing information that must be readable but should not compete with the page.
+  quiet: { icon: Info, classes: 'border-line bg-sunken text-soft' },
 }
 
 interface NoticeProps {

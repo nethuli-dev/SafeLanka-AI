@@ -41,6 +41,8 @@ export type AskStatus =
 /** Result of checking the answer's [n] citations; null unless status is "answered". */
 export type CitationStatus = 'valid' | 'partially_valid' | 'invalid' | 'missing'
 
+export type SourceOrigin = 'sri_lanka' | 'international'
+
 /** Evidence that was sent to Gemini. */
 export interface AskSource {
   source_id: number
@@ -49,6 +51,11 @@ export interface AskSource {
   document_id: string
   /** True only if the answer cites this source with a valid [n]. */
   cited: boolean
+  /**
+   * Who published the document, or null when that is not recorded. Not a claim
+   * that it is approved or current. Optional: older backends do not send it.
+   */
+  origin?: SourceOrigin | null
 }
 
 export interface AskResponse {

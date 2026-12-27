@@ -57,6 +57,8 @@ const FUNCTION_SAMPLES: Record<string, { args: unknown[]; contains: string[] }> 
   'documents.rule1': { args: [300], contains: ['300', '15 MB'] },
   'documents.selected': { args: ['guide.pdf', '2 MB'], contains: ['guide.pdf', '2 MB'] },
   'uploadValidation.overLimit': { args: ['20 MB'], contains: ['20 MB', '15 MB'] },
+  'library.pages': { args: [7], contains: ['7'] },
+  'guide.pages': { args: [2, 3], contains: ['2', '3'] },
   'uploadValidation.bytes': { args: [9], contains: ['9'] },
   'uploadStatus.uploading': { args: ['guide.pdf'], contains: ['guide.pdf'] },
   'uploadStatus.percentSent': { args: [40], contains: ['40%'] },

@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Info, LoaderCircle, Search, X } from 'lucide-react'
+import { LoaderCircle, Search, X } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { SEARCH_QUERY_MAX_LENGTH, TOP_K_DEFAULT, TOP_K_MAX, TOP_K_MIN } from '../api/types'
+import { DocumentCatalogue } from '../components/search/DocumentCatalogue'
 import { SearchResultsPanel } from '../components/search/SearchResultsPanel'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -27,10 +28,11 @@ type InputError = 'empty' | 'tooLong'
 const RESULT_COUNTS = Array.from({ length: TOP_K_MAX - TOP_K_MIN + 1 }, (_, index) => TOP_K_MIN + index)
 
 /**
- * Search page: finds passages in the uploaded documents with POST /api/search.
+ * Knowledge Library (/search): finds passages in the uploaded documents with POST /api/search.
  *
  * Shows the documents' own text in ranked order; it does not generate an
- * answer. Similarity scores are used only for ordering and never shown.
+ * answer. Similarity scores are used only for ordering and never shown. Below
+ * the search, the documents prepared for the demonstration are listed.
  */
 export function SearchPage() {
   const [query, setQuery] = useState('')
@@ -73,14 +75,14 @@ export function SearchPage() {
 
       <PageHeader title={t.heading} description={t.description} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
           <Card aria-labelledby={`${queryId}-label`}>
             <form noValidate role="search" aria-labelledby={`${queryId}-label`} onSubmit={handleSubmit}>
-              <label id={`${queryId}-label`} htmlFor={queryId} className="block text-base font-semibold text-slate-900">
+              <label id={`${queryId}-label`} htmlFor={queryId} className="block text-base font-semibold text-ink">
                 {t.queryLabel}
               </label>
-              <p id={hintId} className="mt-1 text-sm text-slate-600">
+              <p id={hintId} className="mt-1 text-sm text-soft">
                 {t.queryHint}
               </p>
 
@@ -97,11 +99,11 @@ export function SearchPage() {
                 aria-invalid={tooLong || inputError !== null}
                 autoComplete="off"
                 className={cn(
-                  'mt-3 block w-full rounded-lg border bg-white px-3.5 py-2.5 text-base text-slate-900',
-                  'placeholder:text-slate-400 read-only:bg-slate-50 focus:outline-2 focus:outline-offset-0',
+                  'mt-3 block w-full rounded-lg border bg-surface px-3.5 py-2.5 text-base text-ink',
+                  'placeholder:text-faint read-only:bg-sunken focus:outline-2 focus:outline-offset-0',
                   tooLong || inputError
-                    ? 'border-red-500 focus:outline-red-600'
-                    : 'border-slate-300 focus:outline-brand-600',
+                    ? 'border-danger focus:outline-danger'
+                    : 'border-field focus:outline-accent',
                 )}
                 placeholder={t.placeholder}
               />
@@ -109,7 +111,7 @@ export function SearchPage() {
               <p
                 id={countId}
                 aria-live="polite"
-                className={cn('mt-2 text-sm', tooLong ? 'font-medium text-red-700' : 'text-slate-500')}
+                className={cn('mt-2 text-sm', tooLong ? 'font-medium text-danger' : 'text-soft')}
               >
                 {tooLong
                   ? messages.common.charactersOver(length - SEARCH_QUERY_MAX_LENGTH, SEARCH_QUERY_MAX_LENGTH)
@@ -118,7 +120,7 @@ export function SearchPage() {
 
               <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <label htmlFor={topKId} className="block text-sm font-medium text-slate-800">
+                  <label htmlFor={topKId} className="block text-sm font-medium text-ink">
                     {t.resultCountLabel}
                   </label>
                   <select
@@ -126,7 +128,7 @@ export function SearchPage() {
                     value={topK}
                     disabled={isLoading}
                     onChange={(event) => setTopK(Number(event.target.value))}
-                    className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-2 focus:outline-brand-600 disabled:bg-slate-50"
+                    className="mt-1 rounded-lg border border-field bg-surface px-3 py-2 text-sm text-ink focus:outline-2 focus:outline-accent disabled:bg-sunken"
                   >
                     {RESULT_COUNTS.map((count) => (
                       <option key={count} value={count}>
@@ -156,7 +158,7 @@ export function SearchPage() {
               </div>
 
               {inputError && (
-                <p id={inputErrorId} role="alert" className="mt-3 text-sm font-medium text-red-700">
+                <p id={inputErrorId} role="alert" className="mt-3 text-sm font-medium text-danger">
                   {inputError === 'empty' ? t.emptyError : t.tooLongError(SEARCH_QUERY_MAX_LENGTH)}
                 </p>
               )}
@@ -164,7 +166,7 @@ export function SearchPage() {
           </Card>
 
           <Card aria-labelledby="search-results-heading">
-            <h2 id="search-results-heading" className="mb-4 text-base font-semibold text-slate-900">
+            <h2 id="search-results-heading" className="mb-4 text-base font-semibold text-ink">
               {t.resultsHeading}
             </h2>
             <SearchResultsPanel state={state} uploadEnabled={isDocumentUploadEnabled()} />
@@ -173,16 +175,15 @@ export function SearchPage() {
 
         <aside aria-labelledby="search-how-heading" className="space-y-6">
           <Card>
-            <h2 id="search-how-heading" className="flex items-center gap-2 text-base font-semibold text-slate-900">
-              <Info aria-hidden="true" className="size-5 text-brand-700" />
+            <h2 id="search-how-heading" className="text-base font-semibold text-ink">
               {t.howHeading}
             </h2>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-ink">
               <li>{t.how1}</li>
               <li>{t.how2}</li>
               <li>
                 {t.how3BeforeLink}
-                <Link to="/" className="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900">
+                <Link to="/ask" className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong">
                   {t.how3Link}
                 </Link>
                 {t.how3AfterLink}
@@ -190,13 +191,15 @@ export function SearchPage() {
             </ul>
           </Card>
 
-          <Notice tone="warning" title={messages.emergency.title} announce={false}>
+          <Notice tone="emergency" title={messages.emergency.title} announce={false}>
             {messages.emergency.body}
           </Notice>
 
           <TranslationNotice />
         </aside>
       </div>
+
+      <DocumentCatalogue uploadEnabled={isDocumentUploadEnabled()} />
     </>
   )
 }

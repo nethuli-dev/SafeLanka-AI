@@ -10,6 +10,7 @@ import { LANGUAGE_STORAGE_KEY } from '../../i18n/languages'
 import { si } from '../../i18n/messages/si'
 import { Header } from './Header'
 import { LanguageSelector } from './LanguageSelector'
+import { Sidebar } from './Sidebar'
 
 vi.mock('../../api/ask', () => ({ askQuestion: vi.fn() }))
 vi.mock('../../api/health', () => ({ getHealth: vi.fn() }))
@@ -96,6 +97,7 @@ describe('Language selector in the header', () => {
     render(
       <MemoryRouter>
         <LanguageProvider>
+          <Sidebar />
           <Header />
         </LanguageProvider>
       </MemoryRouter>,
@@ -110,10 +112,10 @@ describe('Language selector in the header', () => {
 
     const selects = screen.getAllByRole('combobox', { name: 'Language' })
     expect(selects).toHaveLength(1)
-    // The desktop group is hidden below the md breakpoint, together with the desktop navigation.
+    // The desktop group is hidden below the lg breakpoint, like the sidebar with the desktop navigation.
     const desktopGroup = selects[0].closest('div.hidden')
-    expect(desktopGroup).toHaveClass('md:flex')
-    expect(desktopGroup).toContainElement(screen.getByRole('navigation', { name: 'Main' }))
+    expect(desktopGroup).toHaveClass('lg:flex')
+    expect(screen.getByRole('navigation', { name: 'Main' }).closest('div.hidden')).toHaveClass('lg:block')
     expect(mobileMenu()).toBeNull()
   })
 
@@ -131,7 +133,13 @@ describe('Language selector in the header', () => {
     expect(desktopSelect).toHaveValue('si')
     expect(within(mobileMenu()!).getByRole('combobox', { name: 'භාෂාව' })).toHaveValue('si')
     // M3: the menu links follow the selected language (exact Sinhala labels).
-    expect(within(mobileMenu()!).getAllByRole('link').map((link) => link.textContent)).toEqual([si.layout.nav.ask, si.layout.nav.search])
+    expect(within(mobileMenu()!).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      si.layout.nav.home,
+      si.layout.nav.ask,
+      si.layout.nav.search,
+      si.layout.nav.guide,
+      si.layout.nav.about,
+    ])
     expect(document.documentElement.lang).toBe('si')
   })
 })
