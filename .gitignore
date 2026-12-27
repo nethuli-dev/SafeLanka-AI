@@ -32,3 +32,14 @@ backend/eval/tmp/
 
 # Embedding model downloaded by backend/scripts/prepare_production.py (about 490 MB)
 backend/.model/
+
+/docs/evidence/2026-12-26-live-gemini-3.8-english-landslide-503/gemini-request.json
+/docs/evidence/2026-12-26-live-gemini-3.8-english-landslide-failed/gemini-request.json
+/docs/evidence/2026-12-26-live-gemini-english-landslide/gemini-response.json
+/docs/evidence/2026-12-26-live-gemini-english-landslide/api-response.json
+/docs/evidence/2026-12-26-live-gemini-english-landslide/screenshot-desktop.png
+/docs/evidence/2026-12-26-live-gemini-english-landslide/screenshot-mobile.png
+
+/backend/eval/questions.jsonl
+/backend/eval/questions-multilingual-draft.jsonl
+/backend/eval/questions-m4-draft.jsonl
