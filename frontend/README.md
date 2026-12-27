@@ -4,11 +4,14 @@ The web interface for SafeLanka AI: a React + TypeScript single-page application
 
 | Page | Path | What it does |
 | --- | --- | --- |
-| Ask | `/` | Ask a question; shows the AI-generated answer, its citation check and source cards (`POST /api/ask`). |
-| Search | `/search` | Finds matching passages in the uploaded documents, in ranked order (`POST /api/search`). |
+| Home | `/` | What the assistant is for, a link to ask a question, and example questions that open in the question box. |
+| Ask SafeLanka AI | `/ask` | Ask a question; shows the AI-generated answer, its citation check and source cards (`POST /api/ask`). |
+| Knowledge Library | `/search` | Finds matching passages in the uploaded documents, in ranked order (`POST /api/search`). Also lists the four demonstration documents; that list is fixed (`src/lib/documentCatalogue.ts`), because the backend cannot list what is loaded. |
 | Documents | `/documents` | Uploads a PDF to the knowledge base (`POST /api/documents/upload`). **Hidden unless enabled**: see [Document uploads](#document-uploads). |
+| Preparedness Guide | `/guide` | For each hazard: what the demonstration documents cover, on which page, and who published them. It gives no advice of its own. |
+| About the Project | `/about` | How answers are made, the technology and the limits. |
 
-The footer shows whether the backend answers `GET /health`. That only means the server is running; it does not check the knowledge base or the AI service.
+The top bar shows whether the backend answers `GET /health`. That only means the server is running; it does not check the knowledge base or the AI service.
 
 ## Requirements
 
@@ -95,6 +98,7 @@ SafeLanka AI has **not been deployed to Vercel yet**; these are the settings the
 
 - **Moving between pages.** After a page change (a navigation link, or the browser's Back and Forward), the new page starts at the top and keyboard focus moves to its main heading, which screen readers then read out. Re-selecting the current page, and jumping from a citation to its source card, do not move focus.
 - **Page state is not kept.** Leaving a page cancels any request it is still waiting for (a question, a search or an upload), and returning to a page starts it fresh: the previous answer, results and typed text are not restored. An upload cancelled after the file was fully sent may still be added by the server; the page says so.
+- **Theme.** Light, Dark or System (follows the device, also while the page is open). The choice is saved in the browser. A small script in `index.html` applies it before the first paint. Colours are defined once, as light and dark values, in `src/index.css`; components use only those names.
 - **Mobile menu.** On small screens the menu closes with Escape (focus returns to the menu button), when a page is chosen, and on Back and Forward.
 
 ## Document uploads

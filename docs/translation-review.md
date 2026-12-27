@@ -12,7 +12,7 @@ This document lists what needs review before the translations can be relied on. 
 | Sinhala | `si` | `frontend/src/i18n/messages/si.ts` | **Draft, needs native-speaker review.** Complete: every English key has a Sinhala text. |
 | Tamil | `ta` | `frontend/src/i18n/messages/ta.ts` | **Draft, needs native-speaker review.** Complete: every English key has a Tamil text. Written for Sri Lankan Tamil usage. |
 
-While Sinhala or Tamil is selected, the Ask, Search and Documents pages show a notice saying the page was machine-translated and not yet reviewed by native speakers. The Ask page and every AI answer add that answers in that language may be produced from English-language documents and have not been reviewed by native-speaking disaster-safety specialists. **Keep these notices until a review is complete.**
+While Sinhala or Tamil is selected, every page except “Page not found” shows a notice saying the page was machine-translated and not yet reviewed by native speakers. The Ask page and every AI answer add that answers in that language may be produced from English-language documents and have not been reviewed by native-speaking disaster-safety specialists. **Keep these notices until a review is complete.**
 
 ## How to review
 
@@ -58,7 +58,10 @@ These terms carry safety meaning. Each needs confirmation against the wording us
 - **Tamil:** imperative forms vary between polite (கேளுங்கள், தேடுங்கள்) and plain (தேடு, பதிவேற்று) for short buttons. Choose one register.
 - **Tamil:** `common.cancel` is “இரத்துசெய்”. Check this is the expected Sri Lankan form (compare “ரத்துசெய்”).
 - **Both:** the language names in the hint (“English, Sinhala or Tamil”) and the example questions should be checked for natural phrasing.
+- **Both, privacy notice:** all of `privacy` (shown above the Ask button). **Important.** Check that it says plainly that questions go to Google Gemini, that Google may use them and that people may read them, and that “do not include” is a clear negative instruction. It must not promise privacy or confidentiality.
+- **Both, source origin:** `sources.origin`, `sources.internationalTitle` and `sources.internationalBody` (on source cards and below an answer). **Important.** Check that they say plainly that the guidance is not Sri Lankan, and that they do not suggest any document is officially approved.
 - **Both, added later:** the answer-language notices (`answerLanguage`: “this answer is in English”, “searched with your original question”, “requested in …”); and the product description (`layout.tagline`, in the Ask banner and the footer). Also the hazard topics (`topics`: six titles, six example questions and the intro saying nothing is monitored), the three steps of “How answers work” (`ask.step*`) and `errors.invalidResponse`. Check the hazard names against the terms used by the Disaster Management Centre and the Department of Meteorology, in particular “Lightning and thunderstorms” (අකුණු සහ ගිගුරුම් සහිත කුණාටු / மின்னல் மற்றும் இடியுடன் கூடிய மழை) and “Extreme heat” (අධික උණුසුම / கடும் வெப்பம்).
+- **Both, redesign text:** the Home, Knowledge Library, Preparedness Guide and About pages (`home`, `library`, `guide`, `about`), the menu names (`layout.nav`), the theme names (`theme`), and `answer.intro` and `answer.safetyHeading`. **Important:** `guide.limitsBody` (only the landslide document is Sri Lankan; services in the others may not exist here), `guide.topics` (short descriptions of what each document covers, not instructions) and `about.languages2` (the text and answers have not been independently reviewed).
 
 ## What is not translated, by design
 

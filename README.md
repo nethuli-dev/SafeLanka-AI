@@ -2,9 +2,11 @@
 
 ### An AI-Powered Disaster Preparedness & Emergency Knowledge Assistant for Sri Lanka
 
-SafeLanka AI is an AI-powered disaster preparedness and emergency knowledge assistant designed to help people in Sri Lanka access reliable, relevant, and easy-to-understand disaster safety information.
+SafeLanka AI is an AI-powered disaster preparedness and emergency knowledge assistant designed to help people in Sri Lanka find relevant, easy-to-understand disaster safety information. It is a portfolio project, not an official service.
 
-The project aims to make official disaster preparedness knowledge more accessible by using **Retrieval-Augmented Generation (RAG)**, multilingual text embeddings, and semantic search to retrieve relevant information from trusted disaster-related documents.
+The project shows how **Retrieval-Augmented Generation (RAG)**, multilingual text embeddings, and semantic search can make disaster preparedness documents easier to use.
+
+**The current knowledge base is a small demonstration set of four English documents:** one Sri Lankan landslide article from the National Building Research Organisation (NBRO), and three US Ready.gov (FEMA) sheets on floods, thunderstorms and tsunamis. It is not comprehensive or official Sri Lankan disaster guidance, and the US sheets describe services that do not exist in Sri Lanka. See [the documents and their limits](#6-load-the-demonstration-documents).
 
 Instead of searching through lengthy PDF documents manually, users can ask questions in natural language and retrieve relevant information from the knowledge base.
 
@@ -12,9 +14,9 @@ Instead of searching through lengthy PDF documents manually, users can ask quest
 
 ## 🎯 Project Objectives
 
-- Make official disaster preparedness information easier to access.
-- Help people find relevant safety instructions during emergencies.
-- Build a searchable knowledge base using trusted disaster-related documents.
+- Make disaster preparedness information easier to access.
+- Help people find relevant safety information before an emergency happens.
+- Build a searchable knowledge base from disaster-related documents.
 - Use semantic search to understand the meaning behind user queries.
 - Provide an extensible foundation for an AI-powered emergency assistant.
 
@@ -31,7 +33,7 @@ Sri Lanka is vulnerable to several natural disasters and public health emergenci
 
 Important safety information is distributed across different government organizations and documents. Finding the correct information quickly can be difficult, especially during an emergency.
 
-**SafeLanka AI aims to address this problem by bringing relevant disaster preparedness knowledge into one searchable platform.**
+**SafeLanka AI explores one way to address this: bringing disaster preparedness documents into one searchable place.** The demonstration documents cover only some of the hazards above; cyclones and dengue, for example, have none yet.
 
 ## 💡 Proposed Solution
 
@@ -117,7 +119,7 @@ The React frontend calls the backend for questions (`/api/ask`), passage search 
 - Reject encrypted, corrupted, or text-empty PDFs.
 - Extract text while preserving page numbers.
 - Clean and normalize extracted text.
-- Split extracted content into manageable chunks.
+- Split extracted content into chunks of up to 625 characters, repeating up to 120 characters between neighbours, without cutting words. The size was chosen by an [offline evaluation](docs/retrieval-evaluation-m4.md).
 
 ### 2. Multilingual Embeddings
 
@@ -156,8 +158,12 @@ The React frontend calls the backend for questions (`/api/ask`), passage search 
 
 ### 7. Web Frontend
 
+- **Home page** – introduces the assistant and opens example questions in the question box.
 - **Ask page** – asks questions, shows the AI-generated answer with clear safety disclaimers, a citation check and source cards; citations link to their sources.
-- **Search page** – finds matching passages and shows them in ranked order, without similarity scores.
+- **Knowledge Library** – finds matching passages and shows them in ranked order, without similarity scores, and lists the demonstration documents with their publishers.
+- **Preparedness Guide** – shows, for each hazard, what the documents cover, on which page and who published them.
+- **About page** – explains how answers are made and the limits of the project.
+- Light, dark and system themes.
 - **Documents page** – uploads PDFs with progress and clear results. Hidden by default; see [Document uploads](#-document-uploads-and-security).
 - Loading, cancellation, empty and error states for every request; backend error details are never shown.
 - Keyboard and screen-reader support: skip link, visible focus, focus moved to the page heading on navigation, and short live announcements.
@@ -265,10 +271,10 @@ ENVIRONMENT="development"
 CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
 QDRANT_URL="http://localhost:6333"
 GEMINI_API_KEY=
-GEMINI_MODEL=<a Gemini model name>
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
-`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
+`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `GEMINI_MODEL` can be any Gemini text model your key can use; the template currently suggests `gemini-3.8-flash`. **That model has not yet been verified in this project.** Both recorded attempts to use it failed without an answer (see the [test records](docs/evidence/)). First attempt: The connection failed. The available evidence does not establish whether the request reached Google's servers. Second attempt: Google answered with HTTP 503. The one recorded live answer used a different model setting (see the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md#which-model-answered)). If you already have a `backend/.env`, change the value there yourself: the template does not update it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
 
 **Frontend** – copy the template to `frontend/.env.local`:
 
@@ -325,7 +331,11 @@ It should print `{"status":"healthy","application":"SafeLanka AI"}`.
 
 The API documentation is at http://127.0.0.1:8000/docs. Next time, run only the `cd`, `source` and `uvicorn` lines.
 
-**The embedding model** (`intfloat/multilingual-e5-small`, about 490 MB) is downloaded from Hugging Face the first time you upload, search or ask, so that first request can take several minutes. It needs no account and is then kept in `~/.cache/huggingface`. After each backend restart, the first request takes several seconds while the model loads.
+**The embedding model** (`intfloat/multilingual-e5-small`, about 490 MB) is downloaded from Hugging Face the first time you upload, search or ask, so that first request can take several minutes. It needs no account and is then kept in `~/.cache/huggingface`. After that, the model is loaded from your computer without contacting Hugging Face. The first request after each backend restart takes longer (about 10 seconds on the test computer) while it loads.
+
+**The page may give up before the first download ends.** The web page waits 60 seconds for a search or an answer, then says "The server took too long to respond. Please try again." (An upload gets 5 minutes and has its own message.) The backend does not stop: it keeps downloading, for up to 10 minutes. Until the download ends, other requests can fail with "The knowledge base is temporarily unavailable." Wait a few minutes, then try again.
+
+Make your first request a search in the Knowledge Library, not a question. The backend also finishes a question that the page has given up on, and that can still send a request to Gemini.
 
 ### 5. Start the Frontend
 
@@ -337,7 +347,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. The footer should say **Server online**. Next time, run only `cd frontend` and `npm run dev`.
+Open **http://localhost:5173**. The bar at the top of the page should say **Server online** (on a phone it shows only an icon). This means that the backend is running; it does not check Qdrant, the documents or Gemini. Next time, run only `cd frontend` and `npm run dev`.
 
 The browser calls the backend directly at `VITE_API_BASE_URL`; there is no development proxy. The backend accepts only the addresses in `CORS_ORIGINS`, so the frontend must stay on port 5173 unless you add another.
 
@@ -357,10 +367,10 @@ A new knowledge base is empty: until you load documents, every search and questi
 
 | Save as | Publisher and country | Topic | Result after upload |
 | --- | --- | --- | --- |
-| `nbro-monsoon-landslide-preparedness-en-2021.pdf` | [National Building Research Organisation, **Sri Lanka**](https://www.nbro.gov.lk/images/webnews/ArticleMonsoonPreparednessEnglish.pdf) | Landslides | 7 pages, 19 sections |
-| `readygov-flood-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-11/fema_flood-hazard-info-sheet.pdf) | Floods, emergency supplies | 2 pages, 8 sections |
-| `readygov-thunderstorm-lightning-hail-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-08/ready-gov_thunderstorm_info-sheet.pdf) | Lightning and thunderstorms | 2 pages, 4 sections |
-| `readygov-tsunami-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-08/ready-gov_tsunami_info-sheet.pdf) | Tsunamis | 2 pages, 7 sections |
+| `nbro-monsoon-landslide-preparedness-en-2021.pdf` | [National Building Research Organisation, **Sri Lanka**](https://www.nbro.gov.lk/images/webnews/ArticleMonsoonPreparednessEnglish.pdf) | Landslides | 7 pages, 24 sections |
+| `readygov-flood-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-11/fema_flood-hazard-info-sheet.pdf) | Floods, emergency supplies | 2 pages, 11 sections |
+| `readygov-thunderstorm-lightning-hail-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-08/ready-gov_thunderstorm_info-sheet.pdf) | Lightning and thunderstorms | 2 pages, 6 sections |
+| `readygov-tsunami-info-sheet-en-2024.pdf` | [FEMA / Ready.gov, **United States**](https://www.ready.gov/sites/default/files/2024-08/ready-gov_tsunami_info-sheet.pdf) | Tsunamis | 2 pages, 10 sections |
 
 **Know the limits of these documents:**
 
@@ -397,7 +407,7 @@ If a download stops part-way, run the same line again to continue it. The NBRO w
 
 Each success says "PDF processed and stored successfully." Uploads must be text-based PDFs (not scans), without a password, up to 15 MB and 300 pages.
 
-**Check what is stored.** Terminal A. With only the four documents loaded, the count is 38:
+**Check what is stored.** Terminal A. With only the four documents loaded, the count is 51:
 
 ```bash
 curl -X POST http://localhost:6333/collections/safelanka_knowledge/points/count \
@@ -424,27 +434,29 @@ curl -X POST 'http://localhost:6333/collections/safelanka_knowledge/points/delet
 
 List the documents again to confirm, then upload the file as before.
 
+Documents keep the sections made when they were uploaded. The app now makes smaller sections, split at sentences and words. A document stored before that change keeps its old sections, which can start inside a word, until you remove and reload it. If the count above is 38 with only the four documents loaded, they are all from before the change.
+
 ### 7. Verification Checklist
 
 - [ ] **Qdrant is running:** `curl http://localhost:6333/readyz` says all shards are ready.
 - [ ] **The backend is healthy:** `curl http://127.0.0.1:8000/health` says `healthy`. This does not check Qdrant or the AI provider.
-- [ ] **The documents are loaded:** the count above is 38, or more if you added others.
-- [ ] **The frontend reaches the backend:** the footer at http://localhost:5173 says "Server online".
-- [ ] **English search works:** on the Search page, `What are the warning signs of a landslide?` lists the NBRO document first.
-- [ ] **Sinhala search works:** `නායයෑමක අනතුරු ඇඟවීමේ සලකුණු මොනවාද?` lists the NBRO document first.
+- [ ] **The documents are loaded:** the count above is 51, or more if you added others.
+- [ ] **The frontend reaches the backend:** the bar at the top of http://localhost:5173 says "Server online".
+- [ ] **English search works:** in the Knowledge Library, `What are the warning signs of a landslide?` lists the NBRO document first.
+- [ ] **Sinhala search responds:** `නායයෑමක අනතුරු ඇඟවීමේ සලකුණු මොනවාද?` lists the US flood sheet first and the NBRO document second. This is a known weakness, explained below, not a setup problem.
 - [ ] **Tamil search works:** `நிலச்சரிவின் எச்சரிக்கை அறிகுறிகள் என்ன?` lists the NBRO document first.
 - [ ] **No secrets are exposed:** `git status` does not list `backend/.env` or `frontend/.env.local`, and no `VITE_` value holds a key.
 - [ ] **You know what needs an AI provider:** uploading and searching work without one. The Ask page needs `GEMINI_API_KEY` and `GEMINI_MODEL`; without them it says that the AI service is temporarily unavailable, once documents are loaded.
 
 Search always returns the closest passages, even for a question the documents do not cover, so a result is not proof that the documents answer it.
 
-**Sinhala and Tamil search limits.** Many Sinhala and Tamil searches find the right document, but they are less reliable than English ones. When we searched directly with the Ask page's example questions, without translating them, three did not list the correct document first:
+**Sinhala and Tamil search limits.** Sinhala and Tamil searches are less reliable than English ones. We searched directly with the Ask page's flood, landslide, lightning and tsunami example questions, without translating them. In English, all four listed the correct document first. In Sinhala and Tamil, three did not:
 
-- Sinhala: lightning
-- Sinhala: tsunami
-- Tamil: tsunami
+- Sinhala, landslides: the NBRO document came second, after the US flood sheet. The passage that lists the warning signs was not among the five results.
+- Sinhala, lightning: the thunderstorm sheet was not among the five results.
+- Tamil, lightning: the thunderstorm sheet came third.
 
-The Ask page can use the AI provider to translate a question before searching. That may help, but it does not fix every search. For a demonstration, the landslide and flood examples are the most reliable in all three languages.
+These results are for the four documents above and the current section size. The Ask page can use the AI provider to translate a question before searching. That may help, but it does not fix every search. For a demonstration, English is the most reliable. The flood and tsunami examples listed the correct document first in all three languages.
 
 ### 8. Troubleshooting
 
@@ -452,10 +464,12 @@ The Ask page can use the AI provider to translate a question before searching. T
 | --- | --- |
 | `Cannot connect to the Docker daemon` | Start Docker Desktop, wait until it is running, and try again. |
 | Port 6333 or 8000 is already in use | Find the program with `lsof -nP -iTCP:8000 -sTCP:LISTEN` (or `6333`) and stop it. |
-| "The knowledge base is temporarily unavailable." | Qdrant is not running, `QDRANT_URL` in `backend/.env` is wrong, or the embedding model could not be downloaded. Terminal B shows whether it failed at `embedding` or `vector_search`. |
+| "The knowledge base is temporarily unavailable." | Qdrant is not running, `QDRANT_URL` in `backend/.env` is wrong, or the embedding model could not be downloaded or is still downloading (see step 4). Terminal B shows whether it failed at `embedding` or `vector_search`. |
+| "The server took too long to respond" | The page stopped waiting after 60 seconds, but the backend may still be working. If this is the first use, the embedding model is probably still downloading: wait a few minutes and try again (see step 4). |
 | "The knowledge base has no documents yet" | Do step 6. |
-| The footer does not say "Server online", or the browser console shows a CORS error | Check that terminal B is running and that the page is on port 5173. If Vite chose another port, stop the program using 5173 and run `npm run dev -- --port 5173 --strictPort`. |
-| "The AI service is temporarily unavailable" on the Ask page | Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `backend/.env` and restart the backend. Search keeps working without them. |
+| The top bar does not say "Server online", or the browser console shows a CORS error | Check that terminal B is running and that the page is on port 5173. If Vite chose another port, stop the program using 5173 and run `npm run dev -- --port 5173 --strictPort`. |
+| "The AI service is temporarily unavailable" on the Ask page | There are two possible causes, and terminal B shows which. If it shows `Gemini API error: code=503`, Google's model is overloaded or down: your settings are not the cause, so try again later. Otherwise, check that `GEMINI_API_KEY` and `GEMINI_MODEL` are set in `backend/.env` and that the model exists (`code=404` means it was not found), then restart the backend. Search keeps working either way. |
+| "The AI service took too long to respond" on the Ask page | Gemini did not finish in time. Terminal B shows `code=504` if Google stopped the request, or `Gemini request timed out` if the app's own limit ended it. Try again later. |
 | `/documents` shows "Page not found" | Set `VITE_ENABLE_DOCUMENT_UPLOAD=true` in `frontend/.env.local` and restart `npm run dev`. |
 | Uploading returns `{"detail":"Not Found"}` | `PUBLIC_DEPLOYMENT` is `true`, which switches uploads off. Set it to `false` for local use. |
 | `npm run build` says `VITE_API_BASE_URL` must use `https://` | Expected for a local address. Use `npm run dev`, or the local build command in step 5. |
@@ -492,6 +506,25 @@ Request body:
 ```
 
 The response contains the answer, its status, the sources sent to Gemini (filename, page number and whether each is cited), and the citation check result. When the knowledge base has no relevant evidence, the answer says so instead of guessing.
+
+Each source also has an `origin`: `sri_lanka`, `international`, or `null` when it is not recorded. It says who published the document, not that anyone approved it. Origins are recorded by file name in `backend/app/services/source_origin.py`, so keep the file names from the demo guide.
+
+**Answer safety check.** An answer is withheld (status `insufficient_evidence`) if it contains the US emergency number, a phone number, e-mail address or website that the sources do not support, a high temperature without a unit, or an unsupported claim of official approval. This is a check for recognisable patterns: it cannot tell whether advice is correct or complete.
+
+**When Gemini fails.** The app sends a fixed, safe message and never shows Google's own error text:
+
+| What happened | `/api/ask` returns | The Ask page says |
+| --- | --- | --- |
+| Google answers 503 (`UNAVAILABLE`): the model is overloaded or down | 503 | "The AI service is temporarily unavailable. Please try again later." |
+| Google answers 504 (`DEADLINE_EXCEEDED`): Google ran out of time | 504 | "The AI service took too long to respond. Please try again." |
+| The app's own limit is reached: 30 seconds for an answer | 504 | The same as above |
+| The key or model is not set, or the model is not found | 503 | "The AI service is temporarily unavailable. Please try again later." |
+| The rate limit or quota is reached | 429 | "Too many requests right now. Please wait a moment and try again." |
+| Any other Google error, including a rejected key, or no connection to Google | 502 | "The AI service could not complete the request. Please try again." |
+
+The app does not retry automatically. Each time you ask, it sends a new request to Gemini. A Sinhala or Tamil question can use two: a translation for searching (limit 15 seconds), then the answer. If only the translation fails, the app searches with the original question and still tries to answer.
+
+The Ask page itself stops waiting after 60 seconds and says "The server took too long to respond. Please try again."
 
 ### Example: Upload a PDF
 
@@ -647,7 +680,7 @@ The model is still loaded into memory at the first question or search after each
 | `QDRANT_URL` | The hosted Qdrant (e.g. Qdrant Cloud) `https://` address |
 | `QDRANT_API_KEY` | The hosted Qdrant API key (secret) |
 | `GEMINI_API_KEY` | Your Gemini API key (secret) |
-| `GEMINI_MODEL` | The Gemini model enabled for that key |
+| `GEMINI_MODEL` | `gemini-3.8-flash`, or another Gemini model enabled for that key |
 | `TRUSTED_PROXY_HOPS` | `1` (provisional, see above) |
 | `RATE_LIMIT_*` | Optional; leave unset for the defaults above |
 
@@ -676,6 +709,7 @@ Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the 
 - No way to list, delete or download uploaded documents.
 - Scanned (image-only) PDFs are not supported yet (Phase 5F).
 - The demonstration documents cover only landslides, floods, thunderstorms and tsunamis, and three of the four are US guidance. Other hazards named in this README, such as cyclones and dengue, have no document yet.
+- **Only one real AI answer has been verified.** One English question was answered live by Gemini on 26 December 2026. The citation check passed; 9 of its 10 claims were fully supported by the retrieved text and one only partly. See the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md). That answer did not come from the model the template suggests, `gemini-3.8-flash`: both recorded attempts to use that model failed without an answer. Real Sinhala and Tamil answers remain unverified, and all other answer tests use simulated Gemini replies.
 - The Sinhala and Tamil interface texts are machine-assisted and have not been reviewed by native speakers. AI answers in Sinhala and Tamil are not reviewed, and may be based on English documents.
 - Not deployed yet; the Render, Vercel and Qdrant Cloud settings have not been tested on those services.
 - No live weather or disaster warnings (Phase 5D); SafeLanka AI does not issue alerts.
@@ -683,7 +717,9 @@ Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the 
 
 ## 🔐 Data Sources and Reliability
 
-The project is intended to use trusted and official Sri Lankan information sources, such as:
+**What it uses now:** the four demonstration documents described [above](#6-load-the-demonstration-documents). Only one is Sri Lankan.
+
+**What it should use in future:** official Sri Lankan sources, such as those below. The knowledge base holds nothing from these yet:
 
 - [Disaster Management Centre (DMC)](https://www.dmc.gov.lk/)
 - [Disaster Risk Reduction in Sri Lanka](https://drr.dmc.gov.lk/)
@@ -691,7 +727,7 @@ The project is intended to use trusted and official Sri Lankan information sourc
 - [Department of Meteorology – Sri Lanka](https://meteo.gov.lk/)
 - [National Dengue Control Unit](https://www.dengue.health.gov.lk/)
 
-The knowledge base should prioritize verified official publications and guidance.
+A real service would need documents chosen and checked together with these organisations.
 
 **Important:** SafeLanka AI is an educational and preparedness-support project. It is not a replacement for official emergency alerts, emergency services, or professional medical advice. In an actual emergency, users should follow instructions from the relevant authorities.
 
