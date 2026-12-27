@@ -38,12 +38,20 @@ function announcementFor(state: UploadState, messages: Messages): string {
   }
 }
 
-function errorMessage(state: Extract<UploadState, { phase: 'error' }>, language: Language, messages: Messages): string {
+type UploadFailure = Extract<UploadState, { phase: 'error' }>
+
+/**
+ * After every byte was sent, a dropped connection or a gateway timeout (504)
+ * does not mean the server stopped: it may still store the document.
+ */
+function interruptedWhileProcessing({ stage, error }: UploadFailure): boolean {
+  return stage === 'processing' && (error.kind === 'network' || error.status === 504)
+}
+
+function errorMessage(state: UploadFailure, language: Language, messages: Messages): string {
   if (state.error.kind === 'timeout') return messages.uploadStatus.timeout
   const message = localizeApiError(state.error, language, messages)
-  // After every byte was sent, a dropped connection or a gateway timeout (504)
-  // does not mean the server stopped: it may still store the document.
-  if (state.stage === 'processing' && (state.error.kind === 'network' || state.error.status === 504)) {
+  if (interruptedWhileProcessing(state)) {
     return `${message} ${messages.uploadStatus.processingInterrupted}`
   }
   return message
@@ -99,13 +107,16 @@ function PanelContent({ state }: { state: UploadState }) {
         </Notice>
       )
 
-    case 'error':
+    case 'error': {
+      // The title must not say the document was not added when the message says it may have been.
+      const mayHaveBeenAdded = state.error.kind === 'timeout' || interruptedWhileProcessing(state)
       return (
-        <Notice tone="error" title={t.errorTitle}>
+        <Notice tone="error" title={mayHaveBeenAdded ? t.errorUnconfirmedTitle : t.errorTitle}>
           <p>{errorMessage(state, language, messages)}</p>
           <p className="mt-1">{t.errorKept}</p>
         </Notice>
       )
+    }
 
     case 'success': {
       const { response } = state

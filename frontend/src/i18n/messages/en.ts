@@ -247,7 +247,7 @@ export const en = {
       "Find passages in the knowledge base. Search shows the documents' own text; it does not write an answer.",
     queryLabel: 'Search terms',
     queryHint: 'Words or a short phrase, for example “flood evacuation” or “landslide warning signs”.',
-    placeholder: 'Type what you are looking for',
+    placeholder: 'Type here',
     resultCountLabel: 'Number of results',
     submit: 'Search',
     submitting: 'Searching…',
@@ -342,6 +342,7 @@ export const en = {
     cancelledTitle: 'Upload cancelled',
     cancelledBody: 'Your file is still selected, so you can upload it again when you are ready.',
     errorTitle: 'The document could not be added',
+    errorUnconfirmedTitle: 'Could not confirm that the document was added',
     errorKept: 'Your file is still selected, so you can try again.',
     timeout:
       'The upload took longer than 5 minutes, so the app stopped waiting. The server may still have finished adding the document. Before trying again, search for a phrase from it: if it was added, uploading it again will be rejected as a duplicate.',

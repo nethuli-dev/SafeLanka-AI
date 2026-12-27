@@ -71,6 +71,12 @@ beforeEach(() => {
   uploadMock.mockReset()
 })
 
+/** The document may have been stored, so the title must not say that it was not. */
+function expectUnconfirmedTitle(alert: HTMLElement) {
+  expect(alert).toHaveTextContent('Could not confirm that the document was added')
+  expect(alert).not.toHaveTextContent('The document could not be added')
+}
+
 describe('DocumentsPage', () => {
   it('states the limits and that uploads are for local development only', () => {
     setup()
@@ -402,6 +408,7 @@ describe('DocumentsPage', () => {
       const alert = screen.getByRole('alert')
       expect(alert).toHaveTextContent(UPLOAD_TIMEOUT_MESSAGE)
       expect(alert).toHaveTextContent('The server may still have finished adding the document.')
+      expectUnconfirmedTitle(alert)
       await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
       expect(uploadMock).toHaveBeenCalledOnce()
     })
@@ -418,6 +425,7 @@ describe('DocumentsPage', () => {
       const alert = screen.getByRole('alert')
       expect(alert).toHaveTextContent('The knowledge base is temporarily unavailable. Please try again later.')
       expect(alert).toHaveTextContent(PROCESSING_INTERRUPTED_NOTE)
+      expectUnconfirmedTitle(alert)
       expect(uploadMock).toHaveBeenCalledOnce()
     })
 
@@ -433,6 +441,7 @@ describe('DocumentsPage', () => {
         await upload.fail(toApiError(httpFailure(status, '<html>gateway</html>'), 'knowledge-base'))
 
         expect(screen.getByRole('alert')).not.toHaveTextContent(PROCESSING_INTERRUPTED_NOTE)
+        expect(screen.getByRole('alert')).toHaveTextContent('The document could not be added')
         view.unmount()
       }
     })
@@ -447,6 +456,7 @@ describe('DocumentsPage', () => {
       await upload.fail(toApiError(networkFailure(), 'knowledge-base'))
 
       expect(screen.getByRole('alert')).toHaveTextContent(PROCESSING_INTERRUPTED_NOTE)
+      expectUnconfirmedTitle(screen.getByRole('alert'))
     })
   })
 

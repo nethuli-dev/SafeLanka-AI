@@ -135,6 +135,15 @@ describe('dictionaries', () => {
   })
 })
 
+describe('search placeholder', () => {
+  // The search box is one line and about 188px wide on a 320px phone, so longer text is cut off.
+  it.each([['en', en], ['si', si], ['ta', ta]] as const)('%s is short enough for a narrow phone', (_language, messages) => {
+    const characters = [...new Intl.Segmenter().segment(messages.search.placeholder)].length
+    expect(characters).toBeGreaterThan(0)
+    expect(characters).toBeLessThanOrEqual(12)
+  })
+})
+
 describe('disaster-safety wording', () => {
   // The official names, used wherever English names the Disaster Management Centre.
   const DMC = { en: 'Disaster Management Centre', si: 'ආපදා කළමනාකරණ මධ්‍යස්ථාන', ta: 'அனர்த்த முகாமைத்துவ நிலைய' } as const
