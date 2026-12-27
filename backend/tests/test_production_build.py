@@ -66,6 +66,7 @@ def loads(monkeypatch, tmp_path):
     module.SentenceTransformer = lambda *args, **kwargs: calls.append((args, kwargs)) or object()
     monkeypatch.setitem(sys.modules, "sentence_transformers", module)
     monkeypatch.setattr(embedding_service, "PREPARED_MODEL_DIR", tmp_path / "model")
+    monkeypatch.setattr(embedding_service, "_cached_model_dir", lambda: tmp_path / "cached")
     REAL_GET_EMBEDDING_MODEL.cache_clear()
     yield calls
     REAL_GET_EMBEDDING_MODEL.cache_clear()
@@ -78,13 +79,13 @@ def test_prepared_model_is_loaded_from_local_files_only(loads, tmp_path):
 
 
 @pytest.mark.parametrize("public, warnings", [("true", 1), ("false", 0)])
-def test_without_a_prepared_model_loading_is_unchanged_and_public_mode_warns(
-    loads, monkeypatch, caplog, public, warnings
+def test_without_a_prepared_model_the_cached_one_is_loaded_and_public_mode_warns(
+    loads, monkeypatch, caplog, tmp_path, public, warnings
 ):
     monkeypatch.setenv("PUBLIC_DEPLOYMENT", public)
     with caplog.at_level(logging.WARNING, logger=embedding_service.__name__):
         REAL_GET_EMBEDDING_MODEL()
-    assert loads == [((embedding_service.MODEL_NAME,), {})]
+    assert loads == [((str(tmp_path / "cached"),), {"local_files_only": True})]
     assert len(caplog.records) == warnings
 
 
@@ -99,6 +100,10 @@ def test_prepared_model_uses_the_evaluated_revision():
     assert (embedding_service.MODEL_NAME, embedding_service.MODEL_REVISION) == (
         EXPECTED_MODEL_NAME, EXPECTED_MODEL_SNAPSHOT,
     )
+
+
+def test_app_and_build_step_need_the_same_model_files():
+    assert embedding_service.MODEL_FILES == build.MODEL_FILES
 
 
 def test_model_weights_are_ignored_by_git():

@@ -27,9 +27,11 @@ import pytest
 
 from app.database.qdrant_client import VECTOR_SIZE
 from app.services import embedding_service
+from app.services.chunking_service import create_chunks
 from app.services.embedding_service import generate_document_embeddings, generate_query_embedding
 from tests import isolation
 from tests.isolation import RealServiceAccessError
+from tests.test_chunking import INVENTED_PAGE
 
 
 # Captured at import, before conftest.py's autouse fixture replaces them.
@@ -46,8 +48,9 @@ class FakeSentenceTransformer:
 
     instances = []
 
-    def __init__(self, model_name):
+    def __init__(self, model_name, *, local_files_only=False):
         self.model_name = model_name
+        self.local_files_only = local_files_only
         self.encode_calls = []
         FakeSentenceTransformer.instances.append(self)
 
@@ -68,9 +71,11 @@ def real_loader(monkeypatch, tmp_path):
     """Use the real (locked, cached) get_embedding_model with an empty cache.
 
     No prepared production model, even if this computer has one (test_production_build.py
-    covers that case).
+    covers that case). The model's files are "found" in an empty folder, so the
+    result does not depend on what this computer has downloaded.
     """
     monkeypatch.setattr(embedding_service, "PREPARED_MODEL_DIR", tmp_path / "not-prepared")
+    monkeypatch.setattr(embedding_service, "_cached_model_dir", lambda: tmp_path / "cached-model")
     monkeypatch.setattr(embedding_service, "get_embedding_model", REAL_GET_EMBEDDING_MODEL)
     REAL_GET_EMBEDDING_MODEL.cache_clear()
     yield REAL_GET_EMBEDDING_MODEL
@@ -137,13 +142,16 @@ def test_sinhala_and_tamil_text_is_passed_unchanged(fake_model):
     ]
 
 
-def test_model_is_loaded_once_by_name_and_reused(fake_model):
+def test_model_is_loaded_once_from_its_folder_and_reused(fake_model, tmp_path):
     generate_document_embeddings(["a"])
     generate_query_embedding("b")
     generate_query_embedding("c")
 
     model = only_model(fake_model)
-    assert model.model_name == "intfloat/multilingual-e5-small" == embedding_service.MODEL_NAME
+    assert embedding_service.MODEL_NAME == "intfloat/multilingual-e5-small"
+    # The folder, never the name: a name makes the library contact Hugging Face.
+    assert model.model_name == str(tmp_path / "cached-model")
+    assert model.local_files_only is True
     assert len(model.encode_calls) == 3
 
 
@@ -260,7 +268,7 @@ def test_concurrent_first_requests_build_one_model(monkeypatch, real_loader):
     instances = []
 
     class SlowSentenceTransformer:
-        def __init__(self, model_name):
+        def __init__(self, model_name, **options):
             instances.append(self)
             started.set()
             # Stay "loading" long enough for the other thread to ask for the model.
@@ -295,7 +303,7 @@ def test_failed_model_load_is_retried(monkeypatch, real_loader):
     attempts = []
 
     class FlakySentenceTransformer:
-        def __init__(self, model_name):
+        def __init__(self, model_name, **options):
             attempts.append(model_name)
             if len(attempts) == 1:
                 raise OSError("model files temporarily unavailable")
@@ -382,6 +390,21 @@ def test_real_query_is_closer_to_relevant_passage(real_model):
     ])
 
     assert cosine(query, relevant) > cosine(query, unrelated)
+
+
+@pytest.mark.embedding_model
+@pytest.mark.parametrize("question", [
+    "What are the warning signs of a landslide?", "What are the signs before a landslide?",
+])
+def test_real_search_finds_the_list_of_landslide_warning_signs(real_model, question):
+    # Repeating the long sentence before the list once pushed it far down the results.
+    chunks = [item["text"] for item in create_chunks([{"page_number": 4, "text": INVENTED_PAGE}])]
+    vectors = generate_document_embeddings(chunks)
+    query = generate_query_embedding(question)
+
+    ranked = sorted(range(len(chunks)), key=lambda index: cosine(query, vectors[index]), reverse=True)
+    top_two = [chunks[index] for index in ranked[:2]]
+    assert any("leaning scarecrows" in item and "way to Tumbledown." in item for item in top_two)
 
 
 @pytest.mark.embedding_model

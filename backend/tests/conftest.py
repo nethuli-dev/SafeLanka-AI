@@ -130,8 +130,11 @@ def isolate_embedding_model(request, monkeypatch):
 
     The model loader is replaced, and sentence_transformers in sys.modules is a
     stand-in whose SentenceTransformer fails, so neither the loader nor any
-    other import can bring in the real library (and PyTorch).
+    other import can bring in the real library (and PyTorch). No test, marked or
+    not, may start the model download, which runs in a process of its own that the
+    network guard does not reach.
     """
+    monkeypatch.setattr(embedding_service, "_download_model", isolation.forbidden_model_download)
     if request.node.get_closest_marker("embedding_model"):
         return
     monkeypatch.setattr(embedding_service, "get_embedding_model", isolation.forbidden_embedding_model)

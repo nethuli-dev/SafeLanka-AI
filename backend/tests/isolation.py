@@ -136,6 +136,10 @@ def forbidden_embedding_model(*args, **kwargs):
     )
 
 
+def forbidden_model_download():
+    raise RealServiceAccessError("Tests must not download the embedding model.")
+
+
 def forbidden_sentence_transformers_module():
     """Stand-in for the sentence_transformers package in sys.modules.
 
