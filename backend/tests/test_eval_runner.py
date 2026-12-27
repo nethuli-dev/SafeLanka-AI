@@ -1159,7 +1159,7 @@ def test_report_metadata_comes_from_the_run_and_the_application(harness):
         "embedding_model": runner.EXPECTED_MODEL_NAME,
         "model_snapshot": SNAPSHOT,
         "embedding_dimension": 384,
-        "chunk_size": 800,
+        "chunk_size": 625,
         "chunk_overlap": 120,
         "retrieval_k": 10,
         "metric_depth": 5,

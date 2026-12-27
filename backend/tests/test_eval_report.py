@@ -68,7 +68,7 @@ def metadata(**changes) -> RunMetadata:
         model_name="intfloat/multilingual-e5-small",
         model_snapshot=SNAPSHOT,
         embedding_dimension=384,
-        chunk_size=800,
+        chunk_size=625,
         chunk_overlap=120,
         retrieval_k=10,
         production_top_k=5,
@@ -279,7 +279,7 @@ def test_corpus_documents_are_sorted_by_filename():
 def test_configuration():
     assert built()["configuration"] == {
         "embedding_model": "intfloat/multilingual-e5-small", "model_snapshot": SNAPSHOT,
-        "embedding_dimension": 384, "chunk_size": 800, "chunk_overlap": 120,
+        "embedding_dimension": 384, "chunk_size": 625, "chunk_overlap": 120,
         "retrieval_k": 10, "metric_depth": 5, "production_top_k": 5, "min_score": None,
         "qdrant_mode": "local_memory", "warmup_queries": 1,
     }
@@ -669,7 +669,7 @@ def test_warnings_are_in_a_deterministic_order():
     ({"embedding_dimension": True}, "embedding_dimension"),
     ({"chunk_size": 0}, "chunk_size"),
     ({"chunk_overlap": -1}, "chunk_overlap"),
-    ({"chunk_overlap": 800}, "smaller than chunk_size"),
+    ({"chunk_overlap": 625}, "smaller than chunk_size"),
     ({"retrieval_k": 5}, "retrieval_k must be 10"),
     ({"retrieval_k": 11}, "retrieval_k must be 10"),
     ({"retrieval_k": 10.0}, "retrieval_k must be 10"),
