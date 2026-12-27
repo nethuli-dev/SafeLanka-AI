@@ -4,7 +4,7 @@ A record of the first real AI answer captured from SafeLanka AI. One question wa
 
 **The answer itself is not published here.** It closely follows a document from the National Building Research Organisation (NBRO), and permission to redistribute that text has not been confirmed. This page gives only the method and the measurements.
 
-**This answer did not come from `gemini-3.8-flash`,** the model the project's settings template now suggests. Both recorded attempts to use that model failed without an answer: [connection failure](../2026-12-26-live-gemini-3.8-english-landslide-failed/README.md) and [HTTP 503](../2026-12-26-live-gemini-3.8-english-landslide-503/README.md).
+**This answer did not come from `gemini-3.8-flash`,** the model the project's settings template now suggests. Every recorded attempt to use that model failed without an answer: a [connection failure](../2026-12-26-live-gemini-3.8-english-landslide-failed/README.md), an [HTTP 503](../2026-12-26-live-gemini-3.8-english-landslide-503/README.md), and the [tests of 27 December](../2026-12-27-live-gemini-timeouts/README.md). One of those later tests also used the model setting of this page, and it gave no answer either.
 
 **This is one English question. It does not show that answers are correct in general, and no real Sinhala or Tamil answer has been tested.** It is not disaster advice.
 

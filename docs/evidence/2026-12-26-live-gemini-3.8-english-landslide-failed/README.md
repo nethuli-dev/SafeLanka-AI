@@ -22,7 +22,7 @@ The connection failed. The available evidence does not establish whether the req
 
 **Also found:** at the time, the app's 30-second limit applied to each network address and to each silent period, not to the whole request. That is why this attempt lasted 271 seconds, although the web page gives up after 60 seconds.
 
-**Changed since this test:** the 30 seconds now cover the whole Gemini request. The next live request, which got a [503 error](../2026-12-26-live-gemini-3.8-english-landslide-503/README.md), ran with the new limit but ended after 2.7 seconds, so no recorded live request has tested it. For a 503 error, the Ask page now says "The AI service is temporarily unavailable. Please try again later."
+**Changed since this test:** the 30 seconds now cover the whole Gemini request. The next live request, which got a [503 error](../2026-12-26-live-gemini-3.8-english-landslide-503/README.md), ran with the new limit but ended after 2.7 seconds. Requests on [27 December](../2026-12-27-live-gemini-timeouts/README.md) did reach the limit, and the app stopped them after about 30 seconds. For a 503 error, the Ask page now says "The AI service is temporarily unavailable. Please try again later."
 
 ## Setup
 

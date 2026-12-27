@@ -279,7 +279,7 @@ GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.8-flash
 ```
 
-`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `GEMINI_MODEL` can be any Gemini text model your key can use; the template currently suggests `gemini-3.8-flash`. **That model has not yet been verified in this project.** Both recorded attempts to use it failed without an answer (see the [test records](docs/evidence/)). First attempt: The connection failed. The available evidence does not establish whether the request reached Google's servers. Second attempt: Google answered with HTTP 503. The one recorded live answer used a different model setting (see the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md#which-model-answered)). If you already have a `backend/.env`, change the value there yourself: the template does not update it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
+`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `GEMINI_MODEL` can be any Gemini text model your key can use; the template currently suggests `gemini-3.8-flash`. **That model has not yet been verified in this project.** Every recorded attempt to use it failed without an answer (see the [test records](docs/evidence/)). First attempt, 26 December 2026: The connection failed. The available evidence does not establish whether the request reached Google's servers. Second attempt, the same day: Google answered with HTTP 503. On 27 December 2026, seven more requests, six of them to this model, also gave no answer: five stopped at the app's time limits and two got HTTP 503. One of them was confirmed to use low thinking, and it stopped at the 30-second limit. The cause is not confirmed (see the [27 December record](docs/evidence/2026-12-27-live-gemini-timeouts/README.md)). The one recorded live answer used a different model setting (see the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md#which-model-answered)). If you already have a `backend/.env`, change the value there yourself: the template does not update it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
 
 **Frontend** – copy the template to `frontend/.env.local`:
 
@@ -714,7 +714,7 @@ Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the 
 - No way to list, delete or download uploaded documents.
 - Scanned (image-only) PDFs are not supported yet (Phase 5F).
 - The demonstration documents cover only landslides, floods, thunderstorms and tsunamis, and three of the four are US guidance. Other hazards named in this README, such as cyclones and dengue, have no document yet.
-- **Only one real AI answer has been verified.** One English question was answered live by Gemini on 26 December 2026. The citation check passed; 9 of its 10 claims were fully supported by the retrieved text and one only partly. See the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md). That answer did not come from the model the template suggests, `gemini-3.8-flash`: both recorded attempts to use that model failed without an answer. Real Sinhala and Tamil answers remain unverified, and all other answer tests use simulated Gemini replies.
+- **Only one real AI answer has been verified.** One English question was answered live by Gemini on 26 December 2026. The citation check passed; 9 of its 10 claims were fully supported by the retrieved text and one only partly. See the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md). That answer did not come from the model the template suggests, `gemini-3.8-flash`: every recorded attempt to use that model failed without an answer. The latest tests, on 27 December 2026, sent seven requests in English, Sinhala and Tamil and got no answer; the cause is [not confirmed](docs/evidence/2026-12-27-live-gemini-timeouts/README.md). Real Sinhala and Tamil answers remain unverified, and all other answer tests use simulated Gemini replies.
 - The Sinhala and Tamil interface texts are machine-assisted and have not been reviewed by native speakers. AI answers in Sinhala and Tamil are not reviewed, and may be based on English documents.
 - Not deployed yet; the Render, Vercel and Qdrant Cloud settings have not been tested on those services.
 - No live weather or disaster warnings (Phase 5D); SafeLanka AI does not issue alerts.
@@ -727,7 +727,7 @@ Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the 
 **What it should use in future:** official Sri Lankan sources, such as those below. The knowledge base holds nothing from these yet:
 
 - [Disaster Management Centre (DMC)](https://www.dmc.gov.lk/)
-- [Disaster Risk Reduction in Sri Lanka](https://drr.dmc.gov.lk/)
+- [DMC: Mitigation, Research and Development Division](https://www.dmc.gov.lk/index.php?option=com_content&view=article&id=81&Itemid=244&lang=en) (disaster risk reduction)
 - [Ministry of Health – Sri Lanka](https://www.health.gov.lk/)
 - [Department of Meteorology – Sri Lanka](https://meteo.gov.lk/)
 - [National Dengue Control Unit](https://www.dengue.health.gov.lk/)
