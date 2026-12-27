@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from app.services.retrieval_service import RetrievedChunk
+from app.services.source_origin import origin_note
 
 
 # Exact reply Gemini must give when the evidence does not answer the question.
@@ -51,6 +52,21 @@ Sinhala or Tamil). Keep citations as [n] in every language.
 numbered list.
 8. Do not claim that information is current, latest or still in force unless \
 the evidence itself states its date and that it applies.
+9. The user is in Sri Lanka. A source's "origin" says who published it. When \
+you use a source marked as an international reference, say in the answer that \
+the advice comes from an international reference and is not official Sri Lankan \
+guidance. Never present its agencies, alert systems, apps, insurance or other \
+services as available in Sri Lanka, and never repeat its emergency or phone \
+numbers. If a source has no "origin", do not say which country or authority it \
+represents.
+10. Do not name evacuation routes, shelters, safe places or evacuation \
+distances for a place unless a Sri Lankan source states them for that place.
+11. Write every temperature with its unit (Celsius or Fahrenheit). If the \
+evidence does not make the unit clear, leave the value out.
+12. Give first-aid or health advice only when the evidence states it. Never add \
+a diagnosis, treatment, medicine or dose.
+13. Never say that this answer, a source or SafeLanka AI is approved, verified \
+or endorsed by any authority.
 """
 
 AnswerLanguage = Literal["en", "si", "ta"]
@@ -67,7 +83,7 @@ def answer_language_rule(language: AnswerLanguage) -> str:
         raise ValueError("language must be one of en, si, ta.")
     name = ANSWER_LANGUAGE_NAMES[language]
     rule = (
-        f"9. The user has chosen {name}. Write the whole answer in {name}, whatever "
+        f"14. The user has chosen {name}. Write the whole answer in {name}, whatever "
         "language the question or the evidence is written in; this replaces rule 6. "
         "Keep every citation exactly as [n], with the same source_id digits. Keep "
         "document file names exactly as they appear in the evidence. If the evidence "
@@ -117,13 +133,18 @@ class RAGPreparation:
 
 
 def _source_record(chunk: RetrievedChunk) -> dict:
-    return {
+    record = {
         "source_id": chunk.source_id,
         "filename": chunk.filename,
         "page_number": chunk.page_number,
         "document_id": chunk.document_id,
         "text": chunk.text,
     }
+    # Only when recorded: an unknown origin is left out, never guessed (system rule 9).
+    origin = origin_note(chunk.filename)
+    if origin is not None:
+        record["origin"] = origin
+    return record
 
 
 # Characters json.dumps(ensure_ascii=False) leaves raw but many tools and

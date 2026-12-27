@@ -31,7 +31,7 @@ RESPONSE_KEYS = {
     "citation_status", "cited_source_ids", "invalid_citations",
     "answer_language", "query_translated",
 }
-SOURCE_KEYS = {"source_id", "filename", "page_number", "document_id", "cited"}
+SOURCE_KEYS = {"source_id", "filename", "page_number", "document_id", "cited", "origin"}
 EXPECTED_MESSAGES = {
     "no_documents": "No documents are available in the knowledge base yet.",
     "no_relevant_evidence": "No relevant information was found in the available documents.",
@@ -123,9 +123,9 @@ def test_valid_question_returns_answer(pipeline):
     assert data["source_ids"] == [1, 2]
     assert data["sources"] == [
         {"source_id": 1, "filename": "dmc_flood_guide.pdf", "page_number": 4,
-         "document_id": "doc-123", "cited": True},
+         "document_id": "doc-123", "cited": True, "origin": None},
         {"source_id": 2, "filename": "dmc_flood_guide.pdf", "page_number": 5,
-         "document_id": "doc-123", "cited": True},
+         "document_id": "doc-123", "cited": True, "origin": None},
     ]
     assert data["citation_status"] == "valid"
     assert data["cited_source_ids"] == [1, 2]
@@ -495,7 +495,7 @@ def test_all_citations_invalid(pipeline):
 
 
 def test_missing_citations(pipeline):
-    answer = "1. Move to higher ground.\n2. See [the guide](https://example.com)."
+    answer = "1. Move to higher ground.\n2. See [the guide](flood-guide)."
     set_answer(pipeline, answer)
 
     data = ask({"question": QUESTION}).json()

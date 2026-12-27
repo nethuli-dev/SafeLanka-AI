@@ -137,11 +137,11 @@ def test_full_pipeline_returns_cited_answer_with_source_metadata(rag):
         "status": "answered",
         "sources": [
             {"source_id": 1, "filename": "dmc_flood_guide.pdf", "page_number": 4,
-             "document_id": "doc-flood", "cited": True},
+             "document_id": "doc-flood", "cited": True, "origin": None},
             {"source_id": 2, "filename": "dmc_flood_guide.pdf", "page_number": 7,
-             "document_id": "doc-flood", "cited": True},
+             "document_id": "doc-flood", "cited": True, "origin": None},
             {"source_id": 3, "filename": "nbro_landslide_guide.pdf", "page_number": 2,
-             "document_id": "doc-landslide", "cited": False},
+             "document_id": "doc-landslide", "cited": False, "origin": None},
         ],
         "source_ids": [1, 2, 3],
         "model": FAKE_MODEL,
@@ -336,17 +336,41 @@ def test_gemini_errors_propagate_safely(rag, error, status_code, detail):
 
 
 @pytest.mark.parametrize(
-    "error",
+    "payload, calls",
     [
-        gemini_error(genai_errors.ServerError, 503, "UNAVAILABLE"),
-        gemini_error(genai_errors.ServerError, 500, "INTERNAL"),
-        gemini_error(genai_errors.ServerError, 504, "DEADLINE_EXCEEDED"),
+        ({"question": QUESTION}, 1),
+        # The translation fails too, and the answer is still attempted.
+        ({"question": "ගංවතුරකදී මා කළ යුත්තේ කුමක්ද?", "language": "si"}, 2),
     ],
-    ids=["unavailable-503", "internal-500", "deadline-504"],
+    ids=["english", "sinhala"],
 )
-def test_gemini_provider_unavailable_returns_502(rag, error):
-    # Current design (Phase 3A): every non-404/429 API error maps to 502.
-    rag.sdk.models.generate_content.side_effect = error
+@pytest.mark.parametrize(
+    "code, status, detail",
+    [
+        (503, "UNAVAILABLE", "The Gemini API is temporarily unavailable. Please try again later."),
+        (504, "DEADLINE_EXCEEDED", "The Gemini API took too long to respond. Please try again later."),
+    ],
+)
+def test_google_503_and_504_keep_their_status(rag, code, status, detail, payload, calls, caplog):
+    rag.sdk.models.generate_content.side_effect = gemini_error(
+        genai_errors.ServerError, code, status, message=f"raw Google text {FAKE_API_KEY}"
+    )
+
+    response = ask(payload)
+
+    # The web app chooses its message by status: 503 "unavailable", 504 "took too long".
+    assert response.status_code == code
+    assert response.json() == {"detail": detail}
+    assert rag.sdk.models.generate_content.call_count == calls  # reported, not retried
+    assert f"code={code} status={status}" in caplog.text
+    for text in (response.text, caplog.text):
+        assert "raw Google text" not in text
+        assert FAKE_API_KEY not in text
+
+
+@pytest.mark.parametrize("code, status", [(500, "INTERNAL"), (502, "BAD_GATEWAY")])
+def test_other_google_server_errors_return_502(rag, code, status):
+    rag.sdk.models.generate_content.side_effect = gemini_error(genai_errors.ServerError, code, status)
 
     response = ask()
 
@@ -409,7 +433,7 @@ def test_unexpected_gemini_response_object_returns_generic_500(rag, caplog):
         ("Kit [2][2]. Move [1][2]. Again [1].", "valid", [2, 1], []),
         ("Move [1]. Call the hotline [9]. Kit [Source 2].", "partially_valid", [1], ["[9]", "[Source 2]"]),
         ("Move [0]. Kit [1-2]. Cracks [ 3 ].", "invalid", [], ["[0]", "[1-2]", "[ 3 ]"]),
-        ("Move to higher ground. See [the guide](https://example.com).", "missing", [], []),
+        ("Move to higher ground. See [the guide](flood-guide).", "missing", [], []),
     ],
     ids=["all-valid", "repeated", "partially-valid", "all-invalid", "missing"],
 )

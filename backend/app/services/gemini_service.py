@@ -9,6 +9,8 @@ automatically if present):
 
 import logging
 import os
+import re
+import threading
 import traceback
 from dataclasses import dataclass
 from functools import lru_cache
@@ -20,13 +22,16 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
+from app.services.request_deadline import enforce_deadlines, request_deadline
+
 
 # backend/.env (does not override variables already set in the environment)
 load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 
 logger = logging.getLogger(__name__)
 
-# Per-request HTTP timeout for Gemini calls, in milliseconds (SDK unit).
+# Longest time one Gemini call may take in total, in milliseconds (SDK unit).
+# The SDK alone would apply it to each network step; see request_deadline.py.
 GEMINI_TIMEOUT_MS = 30_000
 
 # google-genai sends requests with httpx2 (a required dependency) by default and
@@ -41,6 +46,11 @@ except ImportError:
 else:
     _TIMEOUT_ERRORS += (httpx.TimeoutException,)
     _NETWORK_ERRORS += (httpx.TransportError,)
+
+
+# Logged as the reported model when there is no response, or it names no model.
+MODEL_UNAVAILABLE = "unavailable"
+_MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,199}")
 
 
 class GeminiConfigurationError(Exception):
@@ -76,13 +86,26 @@ def _get_api_key() -> str:
     return os.getenv("GEMINI_API_KEY", "").strip()
 
 
+# Held only while getting the client, never during a Gemini request. lru_cache
+# alone lets simultaneous first calls each create a client.
+_client_lock = threading.Lock()
+
+
 @lru_cache(maxsize=1)
 def _get_client(api_key: str) -> genai.Client:
-    """Create the Gemini client once and reuse it (re-created only if the key changes)."""
-    return genai.Client(
+    """Create the Gemini client once and reuse it (re-created only if the key changes).
+
+    Call it with ``_client_lock`` held, and keep the returned client in a
+    variable until the request ends: the SDK closes a client's connections as
+    soon as nothing refers to the client, even if its ``models`` is in use.
+    """
+    client = genai.Client(
         api_key=api_key,
         http_options=genai_types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
     )
+    # The SDK's own HTTP client, so its certificates and proxies stay the same.
+    enforce_deadlines(client._api_client._httpx_client)
+    return client
 
 
 # Accepted values for generate_text(thinking_level=...), as named by the SDK's
@@ -112,6 +135,34 @@ def _build_generation_config(
     if not config_fields:
         return None
     return genai_types.GenerateContentConfig(**config_fields)
+
+
+def _reported_model(response) -> str:
+    """The model name Gemini says it used (``model_version``), or MODEL_UNAVAILABLE.
+
+    For logs only. The field is optional, and the value comes from outside the
+    app, so anything that does not look like a model name is not logged.
+    """
+    name = getattr(response, "model_version", None)
+    if not isinstance(name, str) or not _MODEL_NAME.fullmatch(name.strip()):
+        return MODEL_UNAVAILABLE
+    return name.strip()
+
+
+def _incomplete_reason(response) -> str | None:
+    """Why Gemini stopped before finishing (e.g. MAX_TOKENS, SAFETY), or None if it finished.
+
+    Part of a safety instruction must never be shown as if it were all of it.
+    A response that does not report a reason is accepted.
+    """
+    candidates = getattr(response, "candidates", None)
+    if not isinstance(candidates, (list, tuple)) or not candidates:
+        return None
+    reason = getattr(candidates[0], "finish_reason", None)
+    if not isinstance(reason, str):  # the SDK's FinishReason is a str enum
+        return None
+    name = str(getattr(reason, "value", reason))
+    return None if name in ("STOP", "FINISH_REASON_UNSPECIFIED") else name
 
 
 def generate_text(
@@ -164,12 +215,15 @@ def generate_text(
         request["config"] = config
 
     try:
-        response = _get_client(api_key).models.generate_content(**request)
+        with request_deadline((timeout_ms or GEMINI_TIMEOUT_MS) / 1000):
+            with _client_lock:
+                client = _get_client(api_key)
+            response = client.models.generate_content(**request)
     except genai_errors.APIError as error:
         # Log only the status code/status: never the request, headers or key.
         logger.error(
-            "Gemini API error: code=%s status=%s model=%s",
-            error.code, error.status, model,
+            "Gemini API error: code=%s status=%s requested_model=%s reported_model=%s",
+            error.code, error.status, model, MODEL_UNAVAILABLE,
         )
         if error.code == 404:
             raise GeminiConfigurationError(
@@ -181,35 +235,69 @@ def generate_text(
                 "Gemini API rate limit or quota exceeded. Please try again later.",
                 status_code=429,
             ) from error
+        if error.code == 503:  # UNAVAILABLE: Google is overloaded or down
+            raise GeminiServiceError(
+                "The Gemini API is temporarily unavailable. Please try again later.",
+                status_code=503,
+            ) from error
+        if error.code == 504:  # DEADLINE_EXCEEDED: Google ran out of time, not this app
+            raise GeminiServiceError(
+                "The Gemini API took too long to respond. Please try again later.",
+                status_code=504,
+            ) from error
         raise GeminiServiceError("The Gemini API request failed.") from error
     except _TIMEOUT_ERRORS as error:
         logger.error(
-            "Gemini request timed out after %ss: %s model=%s",
-            (timeout_ms or GEMINI_TIMEOUT_MS) / 1000, type(error).__name__, model,
+            "Gemini request timed out after %ss: %s requested_model=%s reported_model=%s",
+            (timeout_ms or GEMINI_TIMEOUT_MS) / 1000, type(error).__name__, model, MODEL_UNAVAILABLE,
         )
         raise GeminiServiceError(
             "The Gemini API request timed out. Please try again later.",
             status_code=504,
         ) from error
     except _NETWORK_ERRORS as error:
-        logger.error("Gemini network error: %s model=%s", type(error).__name__, model)
+        logger.error(
+            "Gemini network error: %s requested_model=%s reported_model=%s",
+            type(error).__name__, model, MODEL_UNAVAILABLE,
+        )
         raise GeminiServiceError("Could not reach the Gemini API.") from error
     except Exception as error:
         # Likely a bug or SDK change. Log the type and where it was raised, but
         # not the message, which may contain the prompt or credentials.
         frame = traceback.extract_tb(error.__traceback__)[-1]
         logger.error(
-            "Unexpected error calling Gemini: %s at %s:%s in %s()",
-            type(error).__name__, frame.filename, frame.lineno, frame.name,
+            "Unexpected error calling Gemini: %s at %s:%s in %s() requested_model=%s reported_model=%s",
+            type(error).__name__, frame.filename, frame.lineno, frame.name, model, MODEL_UNAVAILABLE,
         )
         raise GeminiServiceError(
             "An unexpected error occurred while calling Gemini.",
             status_code=500,
         ) from error
 
+    reported_model = _reported_model(response)
     text = getattr(response, "text", None)
     if not text or not text.strip():
-        logger.warning("Gemini returned an empty response for model=%s", model)
+        logger.warning(
+            "Gemini returned an empty response: requested_model=%s reported_model=%s",
+            model, reported_model,
+        )
         raise GeminiEmptyResponseError("Gemini returned an empty response.")
+
+    stop_reason = _incomplete_reason(response)
+    if stop_reason is not None:
+        logger.warning(
+            "Gemini stopped early: reason=%s requested_model=%s reported_model=%s",
+            stop_reason, model, reported_model,
+        )
+        raise GeminiServiceError("Gemini returned an incomplete response.")
+
+    # Google may answer with another model than the one requested. That, or an
+    # unconfirmed model, is a warning so it shows with default log settings.
+    confirmed = reported_model.removeprefix("models/") == model.removeprefix("models/")
+    logger.log(
+        logging.INFO if confirmed else logging.WARNING,
+        "Gemini request succeeded: requested_model=%s reported_model=%s",
+        model, reported_model,
+    )
 
     return GeminiResult(text=text.strip(), model=model)

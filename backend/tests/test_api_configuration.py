@@ -340,7 +340,7 @@ def test_ask_request_and_response_schemas():
         {"type": "string", "enum": ["valid", "partially_valid", "invalid", "missing"]},
         {"type": "null"},
     ]
-    assert set(source["properties"]) == {"source_id", "filename", "page_number", "document_id", "cited"}
+    assert set(source["properties"]) == {"source_id", "filename", "page_number", "document_id", "cited", "origin"}
     assert operation("/api/ask")["responses"]["200"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/AskResponse"
     }

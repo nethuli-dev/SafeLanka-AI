@@ -12,6 +12,7 @@ from app.services.citation_service import CitationStatus
 from app.services.qa_service import QAStatus, answer_question
 from app.services.rag_service import AnswerLanguage
 from app.services.retrieval_service import RetrievalError
+from app.services.source_origin import SourceOrigin
 
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,9 @@ class AskSource(BaseModel):
     page_number: int | None
     document_id: str
     cited: bool  # True only if the answer cites this source with a valid [n]
+    # Who published the document: Sri Lankan or international. None = not recorded.
+    # Never a claim that the document is approved, current or reviewed.
+    origin: SourceOrigin | None
 
 
 class AskResponse(BaseModel):
@@ -120,6 +124,7 @@ async def ask_question(request: AskRequest):
                 page_number=source.page_number,
                 document_id=source.document_id,
                 cited=source.source_id in cited_ids,
+                origin=source.origin,
             )
             for source in result.sources
         ],

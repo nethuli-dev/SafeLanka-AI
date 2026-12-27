@@ -117,6 +117,18 @@ def test_ai_test_gemini_rate_limited(gemini_env):
     assert response.status_code == 429
 
 
+@pytest.mark.parametrize("code, status", [(503, "UNAVAILABLE"), (504, "DEADLINE_EXCEEDED")])
+def test_ai_test_google_503_and_504_keep_their_status(gemini_env, code, status):
+    gemini_env.client.models.generate_content.side_effect = genai_errors.ServerError(
+        code, {"error": {"code": code, "message": f"raw {FAKE_API_KEY}", "status": status}}
+    )
+
+    response = client.post("/api/ai/test", json={"prompt": "Hello"})
+
+    assert response.status_code == code
+    assert "raw" not in response.text and FAKE_API_KEY not in response.text
+
+
 def test_ai_test_network_failure(gemini_env):
     gemini_env.client.models.generate_content.side_effect = ConnectionError(
         f"connection failed for key={FAKE_API_KEY}"

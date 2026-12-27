@@ -1,7 +1,7 @@
 """Answer a question from the knowledge base (RAG orchestration).
 
 Flow: [translate_query_to_english] -> retrieve_chunks -> prepare_rag_request
--> generate_text -> validate_citations -> result.
+-> generate_text -> find_unsafe_content -> validate_citations -> result.
 
 Languages: when the caller passes ``language`` ("en", "si" or "ta") and the
 question contains Sinhala or Tamil script, an English translation of the
@@ -16,6 +16,10 @@ a fixed message, never a generated or invented answer. Errors from the
 retrieval and Gemini services (RetrievalError, GeminiConfigurationError,
 GeminiServiceError) propagate unchanged so the API layer can map them.
 
+An answer that fails the safety checks (answer_safety: foreign emergency
+numbers, contact details the evidence does not contain, ...) is withheld and
+reported as "insufficient_evidence".
+
 Never log questions, document text, prompts or keys: only statuses and counts.
 """
 
@@ -23,6 +27,7 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
+from app.services.answer_safety import EvidenceText, find_unsafe_content
 from app.services.citation_service import CitationStatus, validate_citations
 from app.services.gemini_service import generate_text
 from app.services.query_translation import detect_source_script, translate_query_to_english
@@ -33,6 +38,7 @@ from app.services.rag_service import (
     prepare_rag_request,
 )
 from app.services.retrieval_service import RetrievedChunk, retrieve_chunks
+from app.services.source_origin import SourceOrigin, source_origin
 
 
 logger = logging.getLogger(__name__)
@@ -45,7 +51,7 @@ QAStatus = Literal[
     "no_documents",           # knowledge base collection does not exist yet
     "no_relevant_evidence",   # retrieval found nothing usable
     "evidence_too_large",     # chunks found, but none fit the context budget
-    "insufficient_evidence",  # Gemini replied NOT_FOUND
+    "insufficient_evidence",  # Gemini replied NOT_FOUND, or its answer failed a safety check
 ]
 
 QA_MESSAGES: dict[str, str] = {
@@ -72,6 +78,7 @@ class QASource:
     filename: str
     page_number: int | None
     document_id: str
+    origin: SourceOrigin | None = None  # None = not recorded
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,7 @@ def _sources_sent_to_gemini(
             filename=chunk.filename,
             page_number=chunk.page_number,
             document_id=chunk.document_id,
+            origin=source_origin(chunk.filename),
         )
         for chunk in chunks
         if chunk.source_id in included
@@ -161,6 +169,20 @@ def answer_question(
     )
 
     if is_not_found_answer(result.text):
+        return _not_answered("insufficient_evidence", model=result.model, query_translated=query_translated)
+
+    included_ids = set(preparation.included_source_ids)
+    unsafe = find_unsafe_content(
+        result.text,
+        [
+            EvidenceText(chunk.text, international=source_origin(chunk.filename) == "international")
+            for chunk in retrieval.chunks
+            if chunk.source_id in included_ids
+        ],
+    )
+    if unsafe:
+        # Reason names only, never the answer.
+        logger.warning("Generated answer withheld by safety checks: %s", ", ".join(unsafe))
         return _not_answered("insufficient_evidence", model=result.model, query_translated=query_translated)
 
     sources = _sources_sent_to_gemini(retrieval.chunks, preparation.included_source_ids)

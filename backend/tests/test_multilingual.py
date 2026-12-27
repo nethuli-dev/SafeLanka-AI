@@ -177,11 +177,12 @@ def sdk(monkeypatch):
 @pytest.mark.parametrize("failure, reason", [
     (genai_errors.ClientError(429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}), "quota"),
     (genai_errors.ServerError(503, {"error": {"code": 503, "message": "busy", "status": "UNAVAILABLE"}}), "service_error"),
+    (genai_errors.ServerError(504, {"error": {"code": 504, "message": "slow", "status": "DEADLINE_EXCEEDED"}}), "timeout"),
     (httpx2.ReadTimeout("slow"), "timeout"),
     (httpx2.ConnectError("down"), "service_error"),
     (genai_errors.ClientError(404, {"error": {"code": 404, "message": "no model", "status": "NOT_FOUND"}}), "not_configured"),
     (RuntimeError("SDK bug"), "service_error"),
-], ids=["429", "503", "timeout", "network", "model_not_found", "unexpected"])
+], ids=["429", "503", "504", "timeout", "network", "model_not_found", "unexpected"])
 def test_translation_failures_return_none_with_reason(sdk, failure, reason, caplog):
     sdk.models.generate_content.side_effect = failure
 
