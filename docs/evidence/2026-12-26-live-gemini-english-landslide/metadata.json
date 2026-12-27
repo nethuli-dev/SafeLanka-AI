@@ -1,0 +1,34 @@
+{
+  "test": "Second controlled live Gemini request (English)",
+  "date": "2026-12-26",
+  "finished_at": "2026-12-26T11:48:42+05:30",
+  "finished_at_source": "modification time of the captured response file",
+  "question": "What are the warning signs of a landslide?",
+  "gemini_requests_sent": 1,
+  "retries": 0,
+  "response_time_seconds": 23.5,
+  "app_timeout_seconds": 30,
+  "configured_model": "gemini-3.5-flash",
+  "model_version_reported_by_api": "gemini-3.6-flash",
+  "finish_reason": "STOP",
+  "max_output_tokens_for_this_test_only": 3072,
+  "token_usage": {
+    "candidates_token_count": 164,
+    "prompt_token_count": 2089,
+    "thoughts_token_count": 714,
+    "total_token_count": 2967
+  },
+  "citation_status": "valid",
+  "cited_source_ids": [
+    1,
+    5,
+    4
+  ],
+  "invalid_citations": [],
+  "claims_fully_supported": 9,
+  "claims_partially_supported": 1,
+  "claims_total": 10,
+  "knowledge_base": "temporary in-memory copy holding only the NBRO document; the user's Qdrant database was not used",
+  "chunking": "the version before the chunk-boundary fix of 2026-12-26",
+  "quota_and_billing_effect": "unknown"
+}

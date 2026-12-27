@@ -1,0 +1,79 @@
+{
+  "test": "Second controlled live request with gemini-3.8-flash (English)",
+  "result": "failed: Google returned HTTP 503 (high demand), no answer",
+  "api_response_successful": false,
+  "factual_evaluation": "not possible: no answer",
+  "started_at": "2026-12-26T17:57:06+05:30",
+  "question_id": "en-landslide-004",
+  "question": "What should I do if I suspect immediate landslide danger?",
+  "gemini_generation_requests_sent": 1,
+  "retries": 0,
+  "http_status": 503,
+  "provider_status": "UNAVAILABLE",
+  "provider_message": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+  "gemini_seconds": 2.7,
+  "app_seconds": 2.86,
+  "app_status": 502,
+  "overall_timeout_seconds": 30,
+  "requested_model": "gemini-3.8-flash",
+  "reported_model": null,
+  "knowledge_base": {
+    "type": "temporary in-memory Qdrant; the user's Qdrant database was not used",
+    "chunk_size": 625,
+    "overlap": 120,
+    "total_chunks": 51,
+    "documents": [
+      {
+        "filename": "nbro-monsoon-landslide-preparedness-en-2021.pdf",
+        "sha256": "1ccac7dfcaa9d68910da8c44a82701025fa648983d7346c52278ee63d911303d",
+        "pages": 7,
+        "chunks": 24
+      },
+      {
+        "filename": "readygov-flood-info-sheet-en-2024.pdf",
+        "sha256": "14e122a5873f0cd693ab2e8276e2beddc3f3252cb33d9db5301b7f69875d26f5",
+        "pages": 2,
+        "chunks": 11
+      },
+      {
+        "filename": "readygov-thunderstorm-lightning-hail-info-sheet-en-2024.pdf",
+        "sha256": "d02aabfd33f216775e48a25d54c7319e6107a4a72c1bce6572aa7d2d361a6ac3",
+        "pages": 2,
+        "chunks": 6
+      },
+      {
+        "filename": "readygov-tsunami-info-sheet-en-2024.pdf",
+        "sha256": "54aaedeb7e15b8eee90f85c96cf9c5ed14a13688bc3de8f05e278ee91ef4ac5a",
+        "pages": 2,
+        "chunks": 10
+      }
+    ]
+  },
+  "retrieved": [
+    {
+      "source_id": 1,
+      "filename": "nbro-monsoon-landslide-preparedness-en-2021.pdf",
+      "page_number": 7
+    },
+    {
+      "source_id": 2,
+      "filename": "nbro-monsoon-landslide-preparedness-en-2021.pdf",
+      "page_number": 6
+    },
+    {
+      "source_id": 3,
+      "filename": "nbro-monsoon-landslide-preparedness-en-2021.pdf",
+      "page_number": 6
+    },
+    {
+      "source_id": 4,
+      "filename": "nbro-monsoon-landslide-preparedness-en-2021.pdf",
+      "page_number": 6
+    },
+    {
+      "source_id": 5,
+      "filename": "nbro-monsoon-landslide-preparedness-en-2021.pdf",
+      "page_number": 5
+    }
+  ]
+}

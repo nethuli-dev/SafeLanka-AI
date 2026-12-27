@@ -1,0 +1,1 @@
+ERROR app.services.gemini_service Gemini API error: code=503 status=UNAVAILABLE requested_model=gemini-3.8-flash reported_model=unavailable

@@ -1,0 +1,1 @@
+ERROR app.services.gemini_service Gemini request timed out after 30.0s: ConnectTimeout requested_model=gemini-3.8-flash reported_model=unavailable
