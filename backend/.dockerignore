@@ -1,0 +1,14 @@
+# Block everything, then allow only what the image needs. A new file (settings,
+# keys, documents, backups) is therefore left out unless it is added here.
+*
+
+!requirements-render.txt
+!app
+!scripts/prepare_production.py
+
+# Inside the allowed folders: development-only or never wanted.
+app/eval
+**/__pycache__
+**/*.py[cod]
+**/.env*
+**/.DS_Store
