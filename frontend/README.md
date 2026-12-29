@@ -16,7 +16,7 @@ The top bar shows whether the backend answers `GET /health`. That only means the
 ## Requirements
 
 - Node.js 22.22 or later 22.x, or Node.js 24 (`engines` in `package.json`: React Router needs 22.22 or later, and Vitest supports 22 and 24). The project is developed on Node.js 24.
-- The backend running locally (see "Getting Started" in the [root README](../README.md)).
+- The backend running locally (see the [setup guide](../docs/setup-guide.md)).
 
 ## Setup and scripts
 

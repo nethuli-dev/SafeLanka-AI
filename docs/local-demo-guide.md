@@ -1,6 +1,6 @@
 # Local demonstration guide
 
-Details for running the demonstration described in the [root README](../README.md#getting-started). "Step" means a step there. Terminal A is the project root, B runs the backend and C runs the frontend.
+Details for running the demonstration described in the [setup guide](setup-guide.md#getting-started). "Step" means a step there. Terminal A is the project root, B runs the backend and C runs the frontend.
 
 - [Managing the stored documents](#managing-the-stored-documents)
 - [Verification checklist](#verification-checklist)

@@ -2,7 +2,7 @@
 
 > **SafeLanka AI is not hosted anywhere. It runs only on a developer's own computer.** This page records the settings the code supports and a deployment plan. None of it has been tested on Render, Vercel or Qdrant Cloud.
 
-Before any public deployment, confirm that you may show the source documents' text to the public (permission for the NBRO article is not confirmed), and review [PyMuPDF's licence](../README.md#license).
+Before any public deployment, confirm that you may show the source documents' text to the public (permission for the NBRO article is not confirmed), and review [PyMuPDF's licence](technical-details.md#third-party-licenses).
 
 ## Public deployment settings (backend)
 

@@ -74,7 +74,7 @@ comparisons.
 
 A fresh copy of this repository has the questions, but **not the source PDFs**. They are not published here, because
 permission to redistribute them is not confirmed. Run all commands from `backend/`, after installing the backend
-([root README](../README.md#4-start-the-backend)).
+([setup guide](setup-guide.md#4-start-the-backend)).
 
 **Works immediately, without the PDFs:** the tests of the rebuilding script. They need `requirements-dev.txt`. The one
 test that needs the PDFs is skipped.
