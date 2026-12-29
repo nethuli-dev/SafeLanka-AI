@@ -84,7 +84,7 @@ In the Vercel project:
 - **Root Directory:** `frontend`. The Vite preset then runs `npm run build` and serves `dist/`.
 - **Node.js version:** taken from `engines` in `package.json` (22.22+ or 24).
 - **Environment variables:** set `VITE_API_BASE_URL=https://<your backend>` for **both the Production and the Preview environments** (Project Settings → Environment Variables). Leave `VITE_ENABLE_DOCUMENT_UPLOAD` unset in both. Never add secrets: every `VITE_` value is built into the public JavaScript.
-- On the backend, add the Vercel address to `CORS_ORIGINS` and set `PUBLIC_DEPLOYMENT=true` (see "Public Deployment Settings" in the [root README](../README.md)). Preview deployments have their own addresses and are refused by CORS unless listed.
+- On the backend, add the Vercel address to `CORS_ORIGINS` and set `PUBLIC_DEPLOYMENT=true` (see the [deployment notes](../docs/deployment.md)). Preview deployments have their own addresses and are refused by CORS unless listed.
 
 **Why both environments need `VITE_API_BASE_URL`.** Vercel runs `npm run build` for preview deployments too, and that is a production-mode build, so the same check applies. If the variable is missing in Preview, every preview build stops with "VITE_API_BASE_URL is not set" (safe, but the preview is not created). The value is read at build time, so changing it needs a new deployment.
 

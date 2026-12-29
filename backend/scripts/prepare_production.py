@@ -1,7 +1,7 @@
 """Production build step: check the installation and prepare the embedding model.
 
 Run from backend/ after installing the packages (see "Running the backend on
-Render" in the root README):
+Render" in docs/deployment.md):
 
     pip install -r requirements-render.txt && python -m scripts.prepare_production
 

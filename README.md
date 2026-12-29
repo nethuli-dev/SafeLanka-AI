@@ -1,241 +1,190 @@
-# SafeLanka AI 🇱🇰
+# SafeLanka AI
 
-### An AI-Powered Disaster Preparedness & Emergency Knowledge Assistant for Sri Lanka
+**An AI-powered Disaster Preparedness & Emergency Knowledge Assistant for Sri Lanka.**
 
-SafeLanka AI is an AI-powered disaster preparedness and emergency knowledge assistant designed to help people in Sri Lanka find relevant, easy-to-understand disaster safety information. It is a portfolio project, not an official service.
+SafeLanka AI is a full-stack Retrieval-Augmented Generation (RAG) application. It finds relevant passages in disaster-preparedness PDFs, asks Google Gemini to answer using only those passages, and shows which document and page each statement cites. The interface is available in English, Sinhala and Tamil.
 
-The project shows how **Retrieval-Augmented Generation (RAG)**, multilingual text embeddings, and semantic search can make disaster preparedness documents easier to use.
+> [!IMPORTANT]
+> This is an undergraduate portfolio prototype that runs on your own computer. It is not hosted, not an official service and **not a live disaster-alert system**. In an emergency, follow the [Disaster Management Centre](https://www.dmc.gov.lk/) and your local authorities.
 
-**The current knowledge base is a small demonstration set of four English documents:** one Sri Lankan landslide article from the National Building Research Organisation (NBRO), and three US Ready.gov (FEMA) sheets on floods, thunderstorms and tsunamis. It is not comprehensive or official Sri Lankan disaster guidance, and the US sheets describe services that do not exist in Sri Lanka. See [the documents and their limits](#6-load-the-demonstration-documents).
+**Contents:** [Overview](#overview) · [Screenshots](#screenshots) · [Features](#key-features) · [Architecture](#system-architecture) · [Tech stack](#technology-stack) · [Structure](#repository-structure) · [Getting started](#getting-started) · [API](#api-reference) · [RAG pipeline](#how-the-rag-pipeline-works) · [Languages](#multilingual-support) · [Testing](#testing-and-verification) · [Limitations](#known-limitations) · [Author](#author)
 
-Instead of searching through lengthy PDF documents manually, users can ask questions in natural language and retrieve relevant information from the knowledge base.
+## Overview
 
----
+**The problem.** Sri Lanka faces floods, landslides, cyclones, tsunamis and lightning. Preparedness advice exists, but it is spread across organisations and long PDF documents, often in a language the reader did not choose.
 
-## 🎯 Project Objectives
+**Objectives**
 
-- Make disaster preparedness information easier to access.
-- Help people find relevant safety information before an emergency happens.
-- Build a searchable knowledge base from disaster-related documents.
-- Use semantic search to understand the meaning behind user queries.
-- Provide an extensible foundation for an AI-powered emergency assistant.
+- Let people search preparedness documents by meaning, not only by keyword.
+- Generate answers only from retrieved evidence, and make every citation checkable.
+- Say so when the documents do not cover a question.
+- Offer the interface and the question box in English, Sinhala and Tamil.
+- Be clear about where guidance comes from and what the system cannot do.
 
-## 🚨 Problem Statement
+**Who it is for.** People in Sri Lanka who want to prepare *before* an emergency, and developers or interviewers who want to see a tested RAG system from end to end.
 
-Sri Lanka is vulnerable to several natural disasters and public health emergencies, including:
+**What the prototype does today**
 
-- Floods and heavy rainfall
-- Landslides
-- Cyclones and strong winds
-- Tsunamis
-- Lightning and extreme weather
-- Dengue outbreaks and other public health emergencies
+| Part | Status |
+| --- | --- |
+| Document search | Works locally with the real embedding model and Qdrant. |
+| AI answers | Implemented and tested with simulated Gemini replies. **One** real English answer has been recorded. See [Known limitations](#known-limitations). |
+| Knowledge base | Four English demonstration documents: one Sri Lankan landslide article and three United States (FEMA) sheets. |
 
-Important safety information is distributed across different government organizations and documents. Finding the correct information quickly can be difficult, especially during an emergency.
+## Screenshots
 
-**SafeLanka AI explores one way to address this: bringing disaster preparedness documents into one searchable place.** The demonstration documents cover only some of the hazards above; cyclones and dengue, for example, have none yet.
+Taken from the application running locally on 28 December 2026.
 
-## 💡 Proposed Solution
+### Homepage
 
-SafeLanka AI uses a Retrieval-Augmented Generation (RAG) approach to process disaster-related PDF documents and retrieve relevant information based on user questions.
+![SafeLanka AI homepage with example questions for floods, landslides, lightning and tsunamis](docs/assets/screenshots/01-homepage.png)
 
-The system follows this workflow:
+### Ask SafeLanka AI
 
-1. **Document Upload** – Upload PDF documents from trusted disaster-preparedness sources.
-2. **Text Extraction** – Extract text and page information from PDF documents.
-3. **Text Cleaning** – Clean and normalize extracted text.
-4. **Text Chunking** – Divide documents into smaller sections while preserving page references.
-5. **Embedding Generation** – Convert text chunks into numerical vectors using a multilingual embedding model.
-6. **Vector Storage** – Store the embeddings and document metadata in Qdrant.
-7. **Semantic Search** – Convert user questions into embeddings and retrieve relevant document chunks.
-8. **AI Response Generation** – Send the retrieved evidence to Google Gemini, which answers using only that evidence and cites it as [1], [2] …
-9. **Citation Check** – Check every [n] citation in the answer against the sources that were actually sent, and show those sources with the answer.
+![Ask page with a typed question, a privacy notice and suggested topics](docs/assets/screenshots/02-ask-ai.png)
+*The question page explains how a question is used before it is sent. No answer is shown, because no live Gemini request was made for these screenshots.*
 
-## 🏗️ System Architecture
+### Sinhala and Tamil interface
 
-```text
-                 USER
-                   |
-                   v
-          React Frontend
-                   |
-                   v
-            FastAPI Backend
-                   |
-          -------------------
-          |                 |
-          v                 v
-    PDF Processing     User Query
-          |                 |
-          v                 v
-    Text Extraction   Query Embedding
-          |                 |
-          v                 v
-     Text Cleaning     Semantic Search
-          |                 |
-          v                 v
-      Chunking         Qdrant Search
-          |                 |
-          v                 v
-    Text Embeddings    Relevant Chunks
-          |                 |
-          v                 v
-        Qdrant <------ Retrieved Evidence
-                            |
-                            v
-               Gemini Answer Generation
-                            |
-                            v
-                    Citation Validation
-                            |
-                            v
-             AI Answer with Cited Sources
+| Sinhala | Tamil |
+| --- | --- |
+| ![Homepage in Sinhala](docs/assets/screenshots/03-language-selection.png) | ![Homepage in Tamil](docs/assets/screenshots/03-language-selection-tamil.png) |
+
+*Chosen with the language selector in the top bar. These translations are machine-assisted and have not been reviewed by native speakers.*
+
+### Search results
+
+![Knowledge Library showing ranked passages for a tsunami question](docs/assets/screenshots/04-search-results.png)
+*Real passages retrieved from the local Qdrant database.*
+
+### Source references
+
+<img src="docs/assets/screenshots/05-source-references.png" alt="Two search results, each with its document name, page number and origin label" width="620">
+
+*Every search result names its document, page and origin. This is US guidance, so it is labelled as not Sri Lankan.*
+
+### Preparedness Guide
+
+![Preparedness Guide listing what each document covers, by hazard and page](docs/assets/screenshots/06-preparedness-guide.png)
+
+### Knowledge Library
+
+![Knowledge Library with the search form and the list of demonstration documents](docs/assets/screenshots/07-knowledge-library.png)
+
+### About the project
+
+![About page explaining how answers are made and the limits of the project](docs/assets/screenshots/08-about.png)
+
+<sub>Photos: Vyacheslav Argenberg (CC BY 4.0); McKay Savage, dronepicr and Shixart1985 (CC BY 2.0); ABORISADEADETONA (CC0); Kevin Skow, NOAA (public domain). All cropped and resized; see [image credits](docs/image-credits.md). Passages shown: FEMA / Ready.gov.</sub>
+
+## Key features
+
+**Search and answers**
+
+- Semantic search that returns ranked passages with document name, page number and origin.
+- Question answering limited to the retrieved evidence, with numbered citations.
+- Every `[n]` citation is checked against the sources that were sent; mismatches are reported to the user.
+- Fixed, honest responses when there are no documents, no relevant evidence or not enough evidence.
+- A safety check that withholds answers with unsupported phone numbers, links or claims of official approval.
+
+**Documents**
+
+- PDF upload with type, size, page-count, encryption and selectable-text checks.
+- Duplicate detection by SHA-256. Uploading is hidden by default and meant for local use only.
+
+**Interface**
+
+- Home, Ask, Knowledge Library, Preparedness Guide and About pages in three languages.
+- A server-status indicator based on a real health request.
+- Loading, cancelled, empty and error states that never show internal error details.
+- Light, dark and system themes; responsive layout; keyboard and screen-reader support.
+
+## System architecture
+
+```mermaid
+flowchart TD
+    U([User]) <--> FE["React frontend<br/>English · Sinhala · Tamil"]
+
+    subgraph API["FastAPI backend"]
+        UP["Document processing<br/>PyMuPDF text extraction and cleaning"] --> CH["Text chunking<br/>up to 625 characters"]
+        TR["Query translation<br/>Sinhala or Tamil questions only"]
+        EM["Multilingual embedding model<br/>multilingual-e5-small, 384 dimensions"]
+        RT["Retrieval<br/>closest passages by cosine similarity"]
+        PR["Prompt with rules and evidence"]
+        CK["Safety check and<br/>citation validation"]
+    end
+
+    DB[("Qdrant<br/>vector database")]
+    GM["Google Gemini<br/>external service"]
+
+    FE -- "PDF upload (local only)" --> UP
+    CH --> EM
+    EM -- "passage vectors" --> DB
+    FE -- "search" --> EM
+    FE -- "ask" --> TR
+    TR --> EM
+    TR <-. "translation" .-> GM
+    EM -- "question vector" --> RT
+    RT <--> DB
+    RT -- "search results" --> FE
+    RT -- "ask" --> PR
+    PR --> GM
+    GM --> CK
+    CK -- "source-referenced answer" --> FE
 ```
 
-The React frontend calls the backend for questions (`/api/ask`), passage search (`/api/search`) and, when enabled for local development, PDF uploads (`/api/documents/upload`).
+- **Search never uses Gemini.** Only the Ask page does.
+- English questions skip the translation step. If translation fails, the original question is used for the search.
+- The embedding model runs inside the backend, on the CPU.
 
-## 🛠️ Technology Stack
+## Technology stack
 
-| Category         | Technology                       |
-| ---------------- | -------------------------------- |
-| Frontend         | React, TypeScript, Vite, Tailwind CSS, React Router, Axios |
-| Backend          | Python 3.12, FastAPI             |
-| AI Generation    | Google Gemini (`google-genai`)   |
-| Vector Database  | Qdrant                           |
-| Embedding Model  | `intfloat/multilingual-e5-small` (runs on PyTorch; the CPU-only build in production) |
-| PDF Processing   | PyMuPDF                          |
-| Data Validation  | Pydantic                         |
-| Testing          | Pytest (backend), Vitest and React Testing Library (frontend) |
-| Containerization | Docker, Docker Compose           |
-| Version Control  | Git, GitHub                      |
+| Technology | Purpose |
+| --- | --- |
+| Python 3.12, FastAPI, Pydantic | Backend API, request validation and generated API documentation |
+| PyMuPDF | Text extraction from PDFs, page by page |
+| Sentence Transformers, PyTorch | Runs the embedding model locally |
+| `intfloat/multilingual-e5-small` | Turns questions and passages in many languages into comparable vectors |
+| Qdrant | Stores vectors with their document details and finds the closest ones |
+| Google Gemini (`google-genai`) | Writes answers from the evidence and translates Sinhala and Tamil questions for searching |
+| React 19, TypeScript, Vite | Frontend application, type checking and build |
+| Tailwind CSS, React Router, Axios | Styling, page navigation and API requests |
+| Docker Compose | Runs Qdrant locally |
+| Pytest; Vitest and React Testing Library; Oxlint | Backend tests; frontend tests; linting |
 
-## ✨ Implemented Features
-
-### 1. PDF Document Processing
-
-- Upload PDF documents through the backend API.
-- Validate file type and PDF signature.
-- Enforce file size and page-count limits.
-- Reject encrypted, corrupted, or text-empty PDFs.
-- Extract text while preserving page numbers.
-- Clean and normalize extracted text.
-- Split extracted content into chunks of up to 625 characters, repeating up to 120 characters between neighbours, without cutting words. The size was chosen by an [offline evaluation](docs/retrieval-evaluation-m4.md).
-
-### 2. Multilingual Embeddings
-
-- Generate document embeddings using `multilingual-e5-small`.
-- Generate embeddings for user search queries.
-- Use normalized embeddings for vector similarity search.
-- Reuse the loaded embedding model to avoid unnecessary model loading.
-
-### 3. Qdrant Vector Database Integration
-
-- Create the knowledge collection automatically when required.
-- Store document chunks as vector points.
-- Preserve document metadata, including filename, document ID, chunk ID, and page number.
-- Retrieve stored information using semantic similarity.
-
-### 4. Semantic Search
-
-- Search the knowledge base using natural-language questions.
-- Retrieve the most relevant document chunks.
-- Return source information and similarity scores.
-- Support configurable result limits.
-
-### 5. Duplicate Document Detection
-
-- Generate a SHA-256 hash for uploaded PDF files.
-- Check whether a document has already been uploaded.
-- Reject duplicate uploads to reduce unnecessary processing and storage.
-
-### 6. Question Answering (RAG)
-
-- Answer questions through `POST /api/ask` using retrieved evidence and Google Gemini.
-- Answer only from the retrieved evidence; when it is insufficient, say so instead of guessing.
-- Return one of five statuses: `answered`, `no_documents`, `no_relevant_evidence`, `evidence_too_large` or `insufficient_evidence`.
-- Validate every `[n]` citation against the sources that were sent, and report the citation status (`valid`, `partially_valid`, `invalid` or `missing`).
-- Return the sources used, with filename, page number and whether each one is cited.
-
-### 7. Web Frontend
-
-- **Home page** – introduces the assistant and opens example questions in the question box.
-- **Ask page** – asks questions, shows the AI-generated answer with clear safety disclaimers, a citation check and source cards; citations link to their sources.
-- **Knowledge Library** – finds matching passages and shows them in ranked order, without similarity scores, and lists the demonstration documents with their publishers.
-- **Preparedness Guide** – shows, for each hazard, what the documents cover, on which page and who published them.
-- **About page** – explains how answers are made and the limits of the project.
-- Light, dark and system themes.
-- **Documents page** – uploads PDFs with progress and clear results. Hidden by default; see [Document uploads](#-document-uploads-and-security).
-- Loading, cancellation, empty and error states for every request; backend error details are never shown.
-- Keyboard and screen-reader support: skip link, visible focus, focus moved to the page heading on navigation, and short live announcements.
-- Responsive layout for mobile, tablet and desktop.
-
-### 8. English, Sinhala and Tamil
-
-- A language selector switches the whole interface between English, Sinhala and Tamil.
-- Answers are requested in the selected language. Sinhala and Tamil questions are translated to English only for searching the (mostly English) documents; the answer is generated from the original question.
-- **The Sinhala and Tamil interface texts are machine-assisted translations. Native speakers have not reviewed them yet**, and the pages say so. AI answers in these languages are not reviewed either. See [the translation review list](docs/translation-review.md).
-
-## 📂 Project Structure
+## Repository structure
 
 ```text
 SafeLanka-AI/
-│
 ├── backend/
 │   ├── app/
-│   │   ├── api/          # ask.py, search.py, documents.py, ai.py (diagnostic), knowledge_base.py
-│   │   ├── core/         # config.py (settings), rate_limit.py
-│   │   ├── database/     # qdrant_client.py
-│   │   ├── eval/         # Offline retrieval evaluation tools
-│   │   ├── services/     # PDF, cleaning, chunking, embeddings, vectors, retrieval,
-│   │   │                 # RAG prompt, Gemini, citation checking and question answering
-│   │   └── main.py
-│   │
-│   ├── eval/             # Retrieval evaluation scripts; public/ holds the question sets (no PDFs)
-│   ├── scripts/          # prepare_production.py: production build checks and model download
-│   ├── tests/            # Pytest suite (Gemini, Qdrant and model downloads are mocked or blocked)
-│   ├── .env.example      # Backend settings template (copy to backend/.env)
-│   ├── requirements.txt         # Packages for local development
-│   ├── requirements-render.txt  # Exact production packages (Linux, CPU-only PyTorch)
-│   ├── requirements-dev.txt     # requirements.txt plus the test tools
-│   └── pytest.ini
-│
+│   │   ├── api/            # Endpoints, error responses
+│   │   ├── core/           # Settings, rate limiting
+│   │   ├── database/       # Qdrant connection
+│   │   ├── eval/           # Offline retrieval evaluation
+│   │   ├── services/       # PDF, chunking, embeddings, retrieval, prompt, Gemini, citations, safety
+│   │   └── main.py         # Application entry point
+│   ├── eval/               # Evaluation scripts and public question sets (no PDFs)
+│   ├── scripts/            # Production build check
+│   ├── tests/              # Pytest suite and mutation checks
+│   ├── .env.example        # Backend settings template
+│   ├── Dockerfile          # Production image (not published)
+│   └── requirements*.txt   # Local, development and production packages
 ├── frontend/
-│   ├── src/              # React app: pages, components, hooks, API client, helpers and tests
-│   ├── public/
-│   ├── .env.example      # Frontend settings template (copy to frontend/.env.local)
-│   ├── README.md         # Frontend guide
-│   ├── index.html
-│   └── package.json
-│
-├── sample_documents/     # You create this for the demonstration PDFs (ignored by Git)
-├── docs/
-│   ├── evidence/                   # Records of the live Gemini tests
-│   ├── image-credits.md            # Photo sources and licences
-│   ├── retrieval-evaluation-m4.md  # Retrieval evaluation report
-│   └── translation-review.md       # Translation review list
-├── .python-version       # Python version used in production
-├── docker-compose.yml
-├── .gitignore
-└── README.md
+│   ├── src/
+│   │   ├── api/            # API client and safe error messages
+│   │   ├── components/     # Layout, ask, search, documents and shared UI
+│   │   ├── hooks/          # Cancellable requests, focus handling
+│   │   ├── i18n/           # English, Sinhala and Tamil texts
+│   │   ├── lib/            # Citations, validation, document catalogue
+│   │   └── pages/          # One file per page
+│   ├── .env.example        # Frontend settings template
+│   └── README.md           # Frontend guide
+├── docs/                   # Guides, evaluation, test records and screenshots
+└── docker-compose.yml      # Local Qdrant
 ```
 
-_Note: This structure describes the main project files; additional configuration and frontend files may also be present._
-
-## ⚙️ Getting Started
-
-This guide takes you from an empty folder to a working local demonstration. Everything runs on your own computer; no cloud account is needed. **Asking questions** also needs a configured AI provider, but uploading and searching documents do not.
-
-The commands are for macOS and Linux and were tested on macOS. On Windows, use WSL (not tested).
-
-You will use three terminals. Each step says which one:
-
-| Terminal | Folder | Used for |
-| --- | --- | --- |
-| **A** | `SafeLanka-AI` (project root) | Setup, Qdrant, loading documents and checks |
-| **B** | `SafeLanka-AI/backend` | The backend server (stays running) |
-| **C** | `SafeLanka-AI/frontend` | The frontend server (stays running) |
-
-### Prerequisites
+## Prerequisites
 
 - **Python 3.12** (the version in `.python-version`). Other versions have not been tested.
 - **Node.js** 22.22 or later 22.x, or Node.js 24, with npm (`engines` in `frontend/package.json`)
@@ -250,6 +199,20 @@ docker info --format '{{.ServerVersion}}'
 ```
 
 Each command should print a version. An error from the last one means Docker is not running.
+
+## Getting Started
+
+This guide takes you from an empty folder to a working local demonstration. Everything runs on your own computer; no cloud account is needed. **Asking questions** also needs a configured AI provider, but uploading and searching documents do not.
+
+The commands are for macOS and Linux and were tested on macOS. On Windows, use WSL (not tested).
+
+You will use three terminals. Each step says which one:
+
+| Terminal | Folder | Used for |
+| --- | --- | --- |
+| **A** | `SafeLanka-AI` (project root) | Setup, Qdrant, loading documents and checks |
+| **B** | `SafeLanka-AI/backend` | The backend server (stays running) |
+| **C** | `SafeLanka-AI/frontend` | The frontend server (stays running) |
 
 ### 1. Clone the Repository
 
@@ -279,7 +242,7 @@ GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.8-flash
 ```
 
-`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `GEMINI_MODEL` can be any Gemini text model your key can use; the template currently suggests `gemini-3.8-flash`. **That model has not yet been verified in this project.** Every recorded attempt to use it failed without an answer (see the [test records](docs/evidence/)). First attempt, 26 December 2026: The connection failed. The available evidence does not establish whether the request reached Google's servers. Second attempt, the same day: Google answered with HTTP 503. On 27 December 2026, seven more requests, six of them to this model, also gave no answer: five stopped at the app's time limits and two got HTTP 503. One of them was confirmed to use low thinking, and it stopped at the 30-second limit. The cause is not confirmed (see the [27 December record](docs/evidence/2026-12-27-live-gemini-timeouts/README.md)). The one recorded live answer used a different model setting (see the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md#which-model-answered)). If you already have a `backend/.env`, change the value there yourself: the template does not update it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
+`GEMINI_API_KEY` is needed only for AI answers (`/api/ask`); search and upload work without it. `GEMINI_MODEL` can be any Gemini text model your key can use; the template currently suggests `gemini-3.8-flash`. **No answer from that model has been recorded in this project yet**; see [Known limitations](#known-limitations). If you already have a `backend/.env`, change the value there yourself: the template does not update it. `CORS_ORIGINS` must list the exact address the frontend runs on (see the [frontend README](frontend/README.md#ports-and-cors)).
 
 **Frontend** – copy the template to `frontend/.env.local`:
 
@@ -292,7 +255,7 @@ VITE_API_BASE_URL=http://127.0.0.1:8000
 VITE_ENABLE_DOCUMENT_UPLOAD=false
 ```
 
-To load the demonstration documents from the browser (step 6), change the second value to `true` in `frontend/.env.local`. Only do this on your own computer; see [Document uploads](#-document-uploads-and-security).
+To load the demonstration documents from the browser (step 6), change the second value to `true` in `frontend/.env.local`. Only do this on your own computer; see [Document uploads](#document-uploads-and-security).
 
 `VITE_` values are built into the public JavaScript, so never put secrets in them. Keep API keys only in `backend/.env`, and never commit `backend/.env` or `frontend/.env.local` to GitHub (both are ignored by Git).
 
@@ -412,111 +375,49 @@ If a download stops part-way, run the same line again to continue it. The NBRO w
 
 Each success says "PDF processed and stored successfully." Uploads must be text-based PDFs (not scans), without a password, up to 15 MB and 300 pages.
 
-**Check what is stored.** Terminal A. With only the four documents loaded, the count is 51:
+**Then check your setup.** The [local demonstration guide](docs/local-demo-guide.md) has a [verification checklist](docs/local-demo-guide.md#verification-checklist), commands to [list or remove documents](docs/local-demo-guide.md#managing-the-stored-documents) and [troubleshooting](docs/local-demo-guide.md#troubleshooting).
+
+To stop, press Ctrl+C in terminals B and C, then run `docker compose stop` in terminal A. Your documents are kept.
+
+## API reference
+
+Interactive documentation is at http://127.0.0.1:8000/docs while the backend is running.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/` | Welcome message |
+| GET | `/health` | Shows that the server is running. It does not check Qdrant or Gemini. |
+| POST | `/api/search` | Returns the closest passages. Does not use Gemini. |
+| POST | `/api/ask` | Answers a question with cited sources, using Gemini |
+| POST | `/api/documents/upload` | Processes and stores a PDF (form field `file`). No authentication. |
+| POST | `/api/ai/test` | Diagnostic: sends a prompt straight to Gemini. Not used by the frontend. |
+
+The last two are switched off when `PUBLIC_DEPLOYMENT=true`.
+
+**Search**
 
 ```bash
-curl -X POST http://localhost:6333/collections/safelanka_knowledge/points/count \
-  -H 'Content-Type: application/json' -d '{"exact": true}'
-```
-
-To list stored documents by file name (reads up to 1,000 sections):
-
-```bash
-curl -s -X POST http://localhost:6333/collections/safelanka_knowledge/points/scroll \
-  -H 'Content-Type: application/json' -d '{"limit": 1000, "with_payload": ["filename"], "with_vector": false}' \
-  | python3.12 -c 'import collections, json, sys; print(*collections.Counter(p["payload"]["filename"] for p in json.load(sys.stdin)["result"]["points"]).items(), sep="\n")'
-```
-
-**Duplicates.** Uploading the same file again is refused with "Duplicate document: this PDF has already been uploaded.", even under another name. The check compares exact file contents, so a new edition from the publisher counts as a new document: remove the old one first. Documents stored by an early version of this project, before the check existed, are not recognised either.
-
-**Removing and reloading a document.** The app has no delete button, so this uses Qdrant directly. **It cannot be undone**, so keep the original PDFs. List the stored documents first, then put the exact file name in this command. It removes every stored document with that name:
-
-```bash
-curl -X POST 'http://localhost:6333/collections/safelanka_knowledge/points/delete?wait=true' \
+curl -X POST http://127.0.0.1:8000/api/search \
   -H 'Content-Type: application/json' \
-  -d '{"filter": {"must": [{"key": "filename", "match": {"value": "readygov-flood-info-sheet-en-2024.pdf"}}]}}'
+  -d '{"query": "What should I do if a tsunami warning is issued?", "top_k": 3}'
 ```
 
-List the documents again to confirm, then upload the file as before.
+`query` allows up to 1,000 characters and `top_k` is 1 to 10 (default 5). Each result has `text`, `filename`, `page_number`, `document_id`, `chunk_id`, `score` (cosine similarity) and `origin`.
 
-Documents keep the sections made when they were uploaded. The app now makes smaller sections, split at sentences and words. A document stored before that change keeps its old sections, which can start inside a word, until you remove and reload it. If the count above is 38 with only the four documents loaded, they are all from before the change.
+**Ask** (sends a request to Gemini)
 
-### 7. Verification Checklist
-
-- [ ] **Qdrant is running:** `curl http://localhost:6333/readyz` says all shards are ready.
-- [ ] **The backend is healthy:** `curl http://127.0.0.1:8000/health` says `healthy`. This does not check Qdrant or the AI provider.
-- [ ] **The documents are loaded:** the count above is 51, or more if you added others.
-- [ ] **The frontend reaches the backend:** the bar at the top of http://localhost:5173 says "Server online".
-- [ ] **English search works:** in the Knowledge Library, `What are the warning signs of a landslide?` lists the NBRO document first.
-- [ ] **Sinhala search responds:** `නායයෑමක අනතුරු ඇඟවීමේ සලකුණු මොනවාද?` lists the US flood sheet first and the NBRO document second. This is a known weakness, explained below, not a setup problem.
-- [ ] **Tamil search works:** `நிலச்சரிவின் எச்சரிக்கை அறிகுறிகள் என்ன?` lists the NBRO document first.
-- [ ] **No secrets are exposed:** `git status` does not list `backend/.env` or `frontend/.env.local`, and no `VITE_` value holds a key.
-- [ ] **You know what needs an AI provider:** uploading and searching work without one. The Ask page needs `GEMINI_API_KEY` and `GEMINI_MODEL`; without them it says that the AI service is temporarily unavailable, once documents are loaded.
-
-Search always returns the closest passages, even for a question the documents do not cover, so a result is not proof that the documents answer it.
-
-**Sinhala and Tamil search limits.** Sinhala and Tamil searches are less reliable than English ones. We searched directly with the Ask page's flood, landslide, lightning and tsunami example questions, without translating them. In English, all four listed the correct document first. In Sinhala and Tamil, three did not:
-
-- Sinhala, landslides: the NBRO document came second, after the US flood sheet. The passage that lists the warning signs was not among the five results.
-- Sinhala, lightning: the thunderstorm sheet was not among the five results.
-- Tamil, lightning: the thunderstorm sheet came third.
-
-These results are for the four documents above and the current section size. The Ask page can use the AI provider to translate a question before searching. That may help, but it does not fix every search. For a demonstration, English is the most reliable. The flood and tsunami examples listed the correct document first in all three languages.
-
-### 8. Troubleshooting
-
-| Problem | What to do |
-| --- | --- |
-| `Cannot connect to the Docker daemon` | Start Docker Desktop, wait until it is running, and try again. |
-| Port 6333 or 8000 is already in use | Find the program with `lsof -nP -iTCP:8000 -sTCP:LISTEN` (or `6333`) and stop it. |
-| "The knowledge base is temporarily unavailable." | Qdrant is not running, `QDRANT_URL` in `backend/.env` is wrong, or the embedding model could not be downloaded or is still downloading (see step 4). Terminal B shows whether it failed at `embedding` or `vector_search`. |
-| "The server took too long to respond" | The page stopped waiting after 60 seconds, but the backend may still be working. If this is the first use, the embedding model is probably still downloading: wait a few minutes and try again (see step 4). |
-| "The knowledge base has no documents yet" | Do step 6. |
-| The top bar does not say "Server online", or the browser console shows a CORS error | Check that terminal B is running and that the page is on port 5173. If Vite chose another port, stop the program using 5173 and run `npm run dev -- --port 5173 --strictPort`. |
-| "The AI service is temporarily unavailable" on the Ask page | There are two possible causes, and terminal B shows which. If it shows `Gemini API error: code=503`, Google's model is overloaded or down: your settings are not the cause, so try again later. Otherwise, check that `GEMINI_API_KEY` and `GEMINI_MODEL` are set in `backend/.env` and that the model exists (`code=404` means it was not found), then restart the backend. Search keeps working either way. |
-| "The AI service took too long to respond" on the Ask page | Gemini did not finish in time. Terminal B shows `code=504` if Google stopped the request, or `Gemini request timed out` if the app's own limit ended it. Try again later. |
-| `/documents` shows "Page not found" | Set `VITE_ENABLE_DOCUMENT_UPLOAD=true` in `frontend/.env.local` and restart `npm run dev`. |
-| Uploading returns `{"detail":"Not Found"}` | `PUBLIC_DEPLOYMENT` is `true`, which switches uploads off. Set it to `false` for local use. |
-| `npm run build` says `VITE_API_BASE_URL` must use `https://` | Expected for a local address. Use `npm run dev`, or the local build command in step 5. |
-| Package installation fails, or Python errors mention missing modules | Check that `python --version` says 3.12 in terminal B with `venv312` active. |
-
-To stop: press Ctrl+C in terminals B and C, then run `docker compose stop` in terminal A. Your documents are kept.
-
-## 🔌 API Endpoints
-
-The backend currently provides the following main endpoints:
-
-| Method | Endpoint                | Description                                                        |
-| ------ | ----------------------- | ------------------------------------------------------------------ |
-| GET    | `/`                     | Backend welcome endpoint                                           |
-| GET    | `/health`               | Health check (the server is running; does not check Qdrant or Gemini) |
-| POST   | `/api/ask`              | Answer a question from the knowledge base with Gemini, with cited sources |
-| POST   | `/api/search`           | Search the knowledge base using semantic similarity                |
-| POST   | `/api/documents/upload` | Upload and process a PDF document (no authentication yet)          |
-| POST   | `/api/ai/test`          | Diagnostic: send a prompt straight to Gemini (not used by the frontend) |
-
-### Example: Ask a Question
-
-```http
-POST /api/ask
+```bash
+curl -X POST http://127.0.0.1:8000/api/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question": "How should I prepare for a flood?", "language": "en"}'
 ```
 
-Request body:
+`language` is optional: `en`, `si` or `ta`. The response includes `answer`, `status`, `sources` and `citation_status`. `status` is `answered`, `no_documents`, `no_relevant_evidence`, `evidence_too_large` or `insufficient_evidence`.
 
-```json
-{
-  "question": "What should I do when a flood warning is issued?",
-  "top_k": 5
-}
-```
+`origin` is `sri_lanka`, `international` or `null` when it is not recorded. It says who published a document, not that anyone approved it. It is looked up by file name, so keep the names from step 6.
 
-The response contains the answer, its status, the sources sent to Gemini (filename, page number and whether each is cited), and the citation check result. When the knowledge base has no relevant evidence, the answer says so instead of guessing.
-
-Each source also has an `origin`: `sri_lanka`, `international`, or `null` when it is not recorded. It says who published the document, not that anyone approved it. Origins are recorded by file name in `backend/app/services/source_origin.py`, so keep the file names from the demo guide.
-
-**Answer safety check.** An answer is withheld (status `insufficient_evidence`) if it contains the US emergency number, a phone number, e-mail address or website that the sources do not support, a high temperature without a unit, or an unsupported claim of official approval. This is a check for recognisable patterns: it cannot tell whether advice is correct or complete.
-
-**When Gemini fails.** The app sends a fixed, safe message and never shows Google's own error text:
+<details>
+<summary>What users see when Gemini fails</summary>
 
 | What happened | `/api/ask` returns | The Ask page says |
 | --- | --- | --- |
@@ -527,251 +428,135 @@ Each source also has an `origin`: `sri_lanka`, `international`, or `null` when i
 | The rate limit or quota is reached | 429 | "Too many requests right now. Please wait a moment and try again." |
 | Any other Google error, including a rejected key, or no connection to Google | 502 | "The AI service could not complete the request. Please try again." |
 
-The app does not retry automatically. Each time you ask, it sends a new request to Gemini. A Sinhala or Tamil question can use two: a translation for searching (limit 15 seconds), then the answer. If only the translation fails, the app searches with the original question and still tries to answer.
+The app does not retry automatically, and Google's own error text is never shown.
 
-The Ask page itself stops waiting after 60 seconds and says "The server took too long to respond. Please try again."
+</details>
 
-### Example: Upload a PDF
+## How the RAG pipeline works
 
-```http
-POST /api/documents/upload
-```
+**Adding a document**
 
-Upload a PDF document using the `multipart/form-data` request format.
+1. **Ingestion.** The backend checks the PDF and rejects files that are too large, encrypted, scanned or already stored.
+2. **Text extraction.** PyMuPDF reads each page separately, so page numbers are kept. The text is then cleaned.
+3. **Chunking.** Each page is split into passages of up to 625 characters. Splits prefer sentence ends and never cut a word. Neighbouring passages can share up to 120 characters. An [offline evaluation](docs/retrieval-evaluation-m4.md) led to this size.
+4. **Embeddings.** The E5 model turns each passage into 384 numbers that represent its meaning.
+5. **Vector storage.** Qdrant stores the vector with the text, file name and page number.
 
-The backend extracts and processes the document, generates embeddings, and stores the resulting vectors in Qdrant.
+**Answering a question**
 
-### Example: Semantic Search
+1. **Similarity search.** The question is embedded by the same model, and Qdrant returns the passages with the highest cosine similarity (five by default). A Sinhala or Tamil question is first translated to English, for searching only.
+2. **Context retrieval.** The passages are numbered and placed in the prompt as data, separate from the system rules. This limits instructions hidden in a document or question.
+3. **Answer generation.** Gemini is told to use only those passages, to cite them as `[1]`, `[2]`, and to reply `NOT_FOUND` when they are not enough.
+4. **Safety check.** The backend withholds an answer that matches known unsafe patterns, such as a phone number that is not in the evidence.
+5. **Source references.** Each citation is compared with the passages actually sent. The page links valid ones to their sources and warns about the rest.
 
-```http
-POST /api/search
-```
+A valid citation shows where a statement came from. It does not prove that the statement is correct.
 
-Request body:
+## Multilingual support
 
-```json
-{
-  "query": "What should I do during heavy rain and flooding?",
-  "top_k": 5
-}
-```
+| | English | Sinhala | Tamil |
+| --- | --- | --- | --- |
+| Interface | Yes | Yes, machine-assisted | Yes, machine-assisted |
+| Questions | Yes | Yes | Yes |
+| Search quality | Most reliable | Weaker | Weaker |
+| Real AI answer verified | One | None | None |
 
-The endpoint returns relevant document chunks together with their source filenames, page numbers, document IDs, and similarity scores.
+> **The Sinhala and Tamil translations are machine-assisted.** They still need review by native speakers and disaster specialists. The interface says so whenever either language is selected. Terms to check are in the [translation review list](docs/translation-review.md).
 
-## 🧪 Testing
+- **The documents are in English.** Sinhala and Tamil searches compare the question with English text and can rank the right passage lower or miss it. In the offline evaluation, the passage holding the answer was in the top five for 93% of English questions, 78% of Sinhala and 73% of Tamil. The Sinhala and Tamil test questions are unreviewed drafts.
+- **The Ask page can translate a question before searching.** That needs Gemini, and its effect has not been verified with successful live answers. The Knowledge Library searches with the text as typed.
+- **AI answers in Sinhala and Tamil** are requested in that language but are not reviewed.
 
-### Backend
+## Testing and verification
 
-The backend uses Pytest for automated testing. The tests never call Gemini, never connect to a real Qdrant instance and never download the embedding model; tests that use the locally cached model are opt-in (`python -m pytest -m embedding_model`).
+Results on 28 December 2026 (macOS, Python 3.12, Node.js 24):
 
-Navigate to the backend directory:
-
-```bash
-cd backend
-```
-
-Activate the virtual environment, and install the test tools the first time:
-
-```bash
-source venv312/bin/activate
-pip install -r requirements-dev.txt
-```
-
-Run the test suite:
-
-```bash
-python -m pytest tests/ -v
-```
-
-The tests cover areas including:
-
-- PDF text chunking and page-number preservation.
-- Document and query embedding generation.
-- Semantic search behavior.
-- Search request validation.
-- PDF upload validation.
-- Duplicate document detection.
-- Question answering, prompt building and citation validation.
-- API configuration, CORS and error responses.
-
-### Frontend
-
-From the `frontend` directory:
-
-```bash
-npm test
-npx tsc -b
-npx vite build --mode local-preview
-npm run lint
-```
-
-In order, these run the tests (Vitest and React Testing Library, with every API call mocked), the type-check, a build for a local backend, and Oxlint. The public build, `npm run build`, needs an `https://` address.
-
-The frontend tests never contact the backend, Qdrant or Gemini. The [frontend README](frontend/README.md#safe-local-integration-testing-manual) describes how to try the frontend against an isolated local backend safely.
-
-## 🔒 Document Uploads and Security
-
-The backend upload endpoint has **no authentication yet**: anyone who can reach the backend can add documents to the knowledge base.
-
-- The frontend's Documents page is hidden unless `VITE_ENABLE_DOCUMENT_UPLOAD=true` is set in `frontend/.env.local`. Enable it only for local development.
-- **This flag only hides the page. It is not a security mechanism** and does not protect the upload endpoint.
-- Public, unauthenticated uploads must not be enabled, and the upload endpoint must not be exposed publicly, until authentication and access control are implemented (roadmap Phase 5H).
-- On a public server, set `PUBLIC_DEPLOYMENT=true` (below): the upload endpoint is then not registered at all.
-
-## 🌐 Public Deployment Settings (backend)
-
-Set these in the backend host's environment (for example Render's environment variables), never in `VITE_` variables. Invalid values stop the server at startup; they are never silently replaced by defaults. With `PUBLIC_DEPLOYMENT=true`, the server also refuses to start if `CORS_ORIGINS` or `QDRANT_URL` is unset, because their defaults only reach the local computer.
-
-| Variable | Default | Meaning |
+| Check | Command | Result |
 | --- | --- | --- |
-| `PUBLIC_DEPLOYMENT` | `false` | `true` on a public server. `POST /api/documents/upload` and the Gemini diagnostic `POST /api/ai/test` are then not registered (404, and absent from `/docs`), and rate limiting is required. Accepts true/false, 1/0, yes/no, on/off. |
-| `CORS_ORIGINS` | local Vite addresses | Comma-separated exact origins, e.g. `https://your-app.vercel.app`. `*`, paths and credentials are refused. Cookies and HTTP authentication are not allowed cross-origin (`allow_credentials=False`). Vercel preview deployments have their own addresses and are refused unless listed. |
-| `QDRANT_URL` | `http://localhost:6333` | Qdrant address. |
-| `QDRANT_API_KEY` | unset | Optional. Sent by qdrant-client in an `api-key` header; use an `https://` `QDRANT_URL` whenever the connection leaves a private network. Never logged. |
-| `RATE_LIMIT_ENABLED` | same as `PUBLIC_DEPLOYMENT` | Limits `POST /api/ask` and `POST /api/search` per client. Cannot be `false` when `PUBLIC_DEPLOYMENT=true`. |
-| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Length of the sliding window. |
-| `RATE_LIMIT_ASK_REQUESTS` | `10` | Questions per client per window. |
-| `RATE_LIMIT_SEARCH_REQUESTS` | `30` | Searches per client per window. |
-| `TRUSTED_PROXY_HOPS` | `0` | Reverse proxies you control in front of the app. `0` uses the connection's address; `N` uses the Nth address from the right of `X-Forwarded-For`. Set it to the real number of proxies (check your host's documentation and a test request): too high lets clients choose their own address, too low makes all clients share one. |
+| Backend tests | `python -m pytest tests/` | 1,785 passed, 1 expected failure |
+| Real embedding model | `python -m pytest -m embedding_model` | 9 passed |
+| Frontend tests | `npm test` | 945 passed |
+| Type check | `npx tsc -b` | No errors |
+| Lint | `npm run lint` | No findings |
+| Local build | `npx vite build --mode local-preview` | Succeeded |
+| Production build | `npm run build` with an `https://` `VITE_API_BASE_URL` | Succeeded |
 
-Over the limit, the API answers **HTTP 429** with a `Retry-After` header (seconds); the frontend shows "Too many requests right now. Please wait a moment and try again." Questions and client addresses are never logged.
+- **Run backend commands** from `backend/` with `venv312` active, after `pip install -r requirements-dev.txt`. Run frontend commands from `frontend/`.
+- **The automated tests never call Gemini or a real Qdrant server.** The embedding tests need the model already on your computer.
+- **The expected failure** is a documentation gap: the API docs describe only one of the two error formats the upload endpoint can return with status 422.
+- **Browser check.** In Chrome, seven routes were opened in all three languages at 1440, 768 and 360 pixels wide, with no horizontal overflow or console errors. Navigation, search, keyboard use and the error states were also checked against the local backend and real Qdrant data.
+- **Not verified in that session:** a live Gemini answer. The Gemini key was deliberately left empty.
 
-**The rate limiter keeps its counters in memory, per process.** Each worker process and each server instance counts separately (N processes allow up to N times the rate), and a restart resets the counts. Run one instance with one worker, or use a shared limiter in front of the app (for example at a gateway) before scaling out.
+**Retrieval evaluation.** The [evaluation report](docs/retrieval-evaluation-m4.md) covers 171 questions and explains how to reproduce it. It needs your own copies of the PDFs. From `backend/`:
 
-`GET /health` is a **liveness** check only: it means the process is running and checks neither Qdrant, the embedding model nor Gemini. A separate readiness check is planned for later deployment work; do not treat `/health` as proof that answers will work.
+```bash
+python eval/compare_chunking.py --output eval/reports/NEW-NAME.json
+```
 
-### Running the backend on Render (planned)
+**Mutation checks** break the code on purpose and confirm that a test notices. See [their guide](backend/tests/mutation_checks/README.md).
 
-SafeLanka AI has **not been deployed to Render yet**. The build and start commands below were tested in a local Linux container, not on Render itself.
+## Known limitations
 
-Create a Render **Web Service** from this repository with these settings:
+**Safety and content**
 
-| Setting | Value |
-| --- | --- |
-| Language | Python 3 |
-| Root Directory | `backend` |
-| Build Command | `pip install -r requirements-render.txt && python -m scripts.prepare_production` |
-| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers` |
-| Health Check Path | `/health` |
-| Instance memory | 2 GB (see Memory below) |
+- It is a knowledge-assistance prototype. It has no real-time weather, river or disaster monitoring, and does not issue alerts.
+- It does not replace official emergency instructions, and no disaster specialist has reviewed it.
+- The demonstration set covers landslides, floods, thunderstorms and tsunamis only. There is nothing on cyclones, dengue, drought or extreme heat.
+- Only the landslide article is Sri Lankan. The other three documents are US guidance and mention services that do not exist in Sri Lanka.
+- Permission to redistribute the NBRO article is not confirmed. The PDFs are not in this repository, and no NBRO passages or answers based on them are published here.
+- Sinhala and Tamil text and answers need specialist review.
 
-**What the build does**
+**AI answers**
 
-1. **Python 3.12.** The version is pinned to 3.12.16 in `.python-version` at the top of the repository, which Render reads. Also set the `PYTHON_VERSION` variable below: it takes priority, so the version is right even if the file is not picked up. Without a pin, Render uses a newer Python that this project has not been tested with.
-2. **CPU-only PyTorch.** `requirements-render.txt` installs the official `torch==2.15.0+cpu` build. The normal Linux build also downloads several gigabytes of graphics-card (CUDA) software that this app never uses. All other packages have the same versions as in local development.
-3. **The embedding model.** `scripts/prepare_production.py` downloads one fixed version of `intfloat/multilingual-e5-small` into `backend/.model/`, inside the project folder that Render deploys. The running app loads that copy without contacting Hugging Face, so the first visitor does not wait for a download.
-4. **Checks.** The same script stops the build if Python is not 3.12, if PyTorch is not CPU-only, or if the model does not load and return 384 numbers per text. A failed build leaves the previous version running.
+- Live answers depend on your API key, quota and Google's service.
+- **Only one live answer has been recorded:** an English question on 26 December 2026. All its citations matched their sources; 9 of its 10 claims were fully supported and one partly ([record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md)). It used a different model setting from the one in the template.
+- Every recorded request to the suggested model, `gemini-3.8-flash`, failed or timed out. The cause is [not confirmed](docs/evidence/2026-12-27-live-gemini-timeouts/README.md).
+- Answers can be wrong or incomplete even when their citations match.
 
-The model is still loaded into memory at the first question or search after each start, so that one request takes some seconds longer.
+**Technical**
 
-**After the first deploy**, ask a question and look at the Render logs. The message "The embedding model was not prepared during the build" means the prepared copy did not reach the running service.
+- Search always returns the closest passages, even when the documents do not cover the question.
+- There is no sign-in, and no page to list or delete stored documents.
+- Scanned PDFs are not supported, and answers are not streamed.
+- The first search after a restart is slower while the embedding model loads.
+- The application has not been deployed.
 
-`requirements-render.txt` is for Linux only. On your own computer, keep using `requirements.txt`. After changing a package there, regenerate the production file (the command is at the top of it); a test fails if the two disagree.
+### Document uploads and security
 
-**About the start command**
+The upload endpoint has **no authentication**: anyone who can reach the backend can add documents. `VITE_ENABLE_DOCUMENT_UPLOAD` only hides the page; it is not a security control. Keep uploads on your own computer. With `PUBLIC_DEPLOYMENT=true`, the backend does not offer the upload endpoint at all.
 
-- **`--workers 1`** is required. The rate limiter counts requests in the memory of one process, so each extra worker would allow the full rate again. Without the flag, uvicorn takes its worker count from the `WEB_CONCURRENCY` environment variable if the host sets one, so the count must be stated explicitly. Keep the service at one instance as well.
-- **`--no-proxy-headers`** stops uvicorn from replacing the connection address with a value from `X-Forwarded-For`. Clients can write that header themselves, so the app reads it only through `TRUSTED_PROXY_HOPS` (counted from the right, where entries are added by proxies, not by the client). Do not set `FORWARDED_ALLOW_IPS`.
+### Public Deployment Settings
 
-**`TRUSTED_PROXY_HOPS` behind Render.** With `0`, every visitor appears as Render's proxy and all of them share one rate-limit allowance. Render is reported to append the address it received each request from to `X-Forwarded-For`, which would make `TRUSTED_PROXY_HOPS=1` correct. **`1` is provisional:** it has not been confirmed. After deploying, send test requests (including one with a made-up `X-Forwarded-For` header) from two different networks, and check that each network gets its own allowance and that the made-up value is ignored, before relying on the limits.
+The project is **not hosted**. The settings that the code supports, and an untested deployment plan, are in the [deployment notes](docs/deployment.md).
 
-**Production environment variables** (set in Render; never commit them):
+## Future improvements
 
-| Variable | Production value |
-| --- | --- |
-| `PYTHON_VERSION` | `3.12.16` (the same as `.python-version`) |
-| `PUBLIC_DEPLOYMENT` | `true` |
-| `CORS_ORIGINS` | The Vercel production address, e.g. `https://your-app.vercel.app` |
-| `QDRANT_URL` | The hosted Qdrant (e.g. Qdrant Cloud) `https://` address |
-| `QDRANT_API_KEY` | The hosted Qdrant API key (secret) |
-| `GEMINI_API_KEY` | Your Gemini API key (secret) |
-| `GEMINI_MODEL` | `gemini-3.8-flash`, or another Gemini model enabled for that key |
-| `TRUSTED_PROXY_HOPS` | `1` (provisional, see above) |
-| `RATE_LIMIT_*` | Optional; leave unset for the defaults above |
+None of these exist yet:
 
-**Memory.** Loading the embedding model (`intfloat/multilingual-e5-small`, about 450 MB of weights) with PyTorch on the CPU was measured locally at about **720 MiB** after loading and **860 MiB at peak** while embedding a batch of 32 passages (macOS, Python 3.12, PyTorch 2.15; Linux figures may differ somewhat). That is the model alone. The whole server, installed from `requirements-render.txt` in a Linux x86-64 container (emulated on a Mac, so the figure may differ on Render), used about **1.1 GB** after its first search. A 512 MB or 1 GB instance is not enough; plan for **2 GB** of memory.
+- Native-speaker and disaster-specialist review of the Sinhala and Tamil text.
+- More Sri Lankan documents, chosen with the responsible organisations and used with permission.
+- Hybrid search and reranking, especially for Sinhala and Tamil questions.
+- Better detection of questions that the documents cannot answer.
+- Sign-in and permissions, followed by document management.
+- OCR for scanned PDFs, and streamed answers.
+- Live weather and warning information from official sources.
 
-### Knowledge base on Qdrant Cloud (planned)
+## More documentation
 
-1. Create a cluster on [Qdrant Cloud](https://cloud.qdrant.io/) and an API key for it.
-2. Set `QDRANT_URL` (the `https://` cluster address) and `QDRANT_API_KEY` in Render. The app uses the collection `safelanka_knowledge` (384 dimensions, cosine similarity) and creates it when the first document is uploaded. It also creates the index on `file_hash` that Qdrant Cloud requires for the duplicate check, and adds it to an existing collection at the next upload.
-3. **Load the documents from your own computer.** Uploads are switched off on the public server, so a new cluster stays empty and every question gets "No documents are available" until you do this. Run the backend locally with `QDRANT_URL` and `QDRANT_API_KEY` set to the cloud cluster, upload the PDFs, then change the settings back. Everything uploaded this way becomes visible to the public site.
+- [Local demonstration guide](docs/local-demo-guide.md): checks, document management and troubleshooting
+- [Frontend guide](frontend/README.md): configuration, ports, behaviour and testing
+- [Retrieval evaluation](docs/retrieval-evaluation-m4.md) and [live Gemini test records](docs/evidence/)
+- [Translation review list](docs/translation-review.md) and [image credits](docs/image-credits.md)
+- [Deployment notes](docs/deployment.md) (not deployed)
 
-### Running the frontend on Vercel (planned)
-
-Set the project's root directory to `frontend`, and set this variable for both Production and Preview:
-
-| Variable | Value |
-| --- | --- |
-| `VITE_API_BASE_URL` | The Render backend's `https://` address. The build stops if it is missing or not `https://`. |
-| `VITE_ENABLE_DOCUMENT_UPLOAD` | Leave unset. |
-
-Then add the Vercel address to the backend's `CORS_ORIGINS`. Details are in the [frontend README](frontend/README.md#vercel).
-
-## 🚧 Current Limitations
-
-- No authentication or access control yet (Phase 5H).
-- No way to list, delete or download uploaded documents.
-- Scanned (image-only) PDFs are not supported yet (Phase 5F).
-- The demonstration documents cover only landslides, floods, thunderstorms and tsunamis, and three of the four are US guidance. Other hazards named in this README, such as cyclones and dengue, have no document yet.
-- **Only one real AI answer has been verified.** One English question was answered live by Gemini on 26 December 2026. The citation check passed; 9 of its 10 claims were fully supported by the retrieved text and one only partly. See the [test record](docs/evidence/2026-12-26-live-gemini-english-landslide/README.md). That answer did not come from the model the template suggests, `gemini-3.8-flash`: every recorded attempt to use that model failed without an answer. The latest tests, on 27 December 2026, sent seven requests in English, Sinhala and Tamil and got no answer; the cause is [not confirmed](docs/evidence/2026-12-27-live-gemini-timeouts/README.md). Real Sinhala and Tamil answers remain unverified, and all other answer tests use simulated Gemini replies.
-- The Sinhala and Tamil interface texts are machine-assisted and have not been reviewed by native speakers. AI answers in Sinhala and Tamil are not reviewed, and may be based on English documents.
-- Not deployed yet; the Render, Vercel and Qdrant Cloud settings have not been tested on those services.
-- No live weather or disaster warnings (Phase 5D); SafeLanka AI does not issue alerts.
-- Answers are returned in full, not streamed (Phase 5G).
-
-## 🔐 Data Sources and Reliability
-
-**What it uses now:** the four demonstration documents described [above](#6-load-the-demonstration-documents). Only one is Sri Lankan.
-
-**What it should use in future:** official Sri Lankan sources, such as those below. The knowledge base holds nothing from these yet:
-
-- [Disaster Management Centre (DMC)](https://www.dmc.gov.lk/)
-- [DMC: Mitigation, Research and Development Division](https://www.dmc.gov.lk/index.php?option=com_content&view=article&id=81&Itemid=244&lang=en) (disaster risk reduction)
-- [Ministry of Health – Sri Lanka](https://www.health.gov.lk/)
-- [Department of Meteorology – Sri Lanka](https://meteo.gov.lk/)
-- [National Dengue Control Unit](https://www.dengue.health.gov.lk/)
-
-A real service would need documents chosen and checked together with these organisations.
-
-**Important:** SafeLanka AI is an educational and preparedness-support project. It is not a replacement for official emergency alerts, emergency services, or professional medical advice. In an actual emergency, users should follow instructions from the relevant authorities.
-
-## 🚀 Future Vision
-
-The long-term goal is to develop SafeLanka AI into a reliable, accessible disaster preparedness assistant for Sri Lanka.
-
-Potential future improvements include:
-
-- Real-time disaster and weather alert integration.
-- Native-speaker review of the Sinhala and Tamil translations.
-- Location-aware disaster preparedness guidance.
-- Improved evidence retrieval and source verification.
-- Mobile-friendly and accessible user experiences.
-- Voice-based emergency knowledge assistance.
-
-### Planned Roadmap (Phase 5)
-
-Not implemented yet, except where noted:
-
-- **5A** – Retrieval quality: hybrid search and reranking.
-- **5B** – Evidence sufficiency and confidence.
-- **5C** – Sinhala, Tamil and English support. _Implemented; the translations still need native-speaker review._
-- **5D** – Live weather and disaster warnings.
-- **5E** – Disaster-specific preparedness and location filtering.
-- **5F** – OCR and scanned PDF support.
-- **5G** – Streaming AI responses.
-- **5H** – Authentication and authorization.
-- **5I** – Advanced evaluation and monitoring.
-
-## 👩‍💻 Author
+## Author
 
 **Nethuli Dhanapala**
+AI undergraduate · GitHub: [@nethuli-dev](https://github.com/nethuli-dev)
 
-AI Undergraduate | Aspiring AI Engineer
+SafeLanka AI is an undergraduate AI and software engineering portfolio project.
 
-- GitHub: [@nethuli-dev](https://github.com/nethuli-dev)
-
-## 📄 License
+## License
 
 This project is currently under development. A license will be added when the project licensing is finalized.
 
@@ -781,8 +566,10 @@ This project is currently under development. A license will be added when the pr
 - Review the PyMuPDF license that applies to you before you distribute this application or host it publicly. The AGPL includes conditions about source code, also for software that people use over a network.
 - This is a student portfolio project. This note is general information, not legal advice.
 
-Other dependencies have their own licenses. The photographs do too: see [image credits](docs/image-credits.md).
+Other dependencies have their own licenses, and so do the photographs: see [image credits](docs/image-credits.md).
 
----
+## Disclaimer
 
-**SafeLanka AI – Making disaster preparedness knowledge more accessible, one question at a time.** 🇱🇰
+SafeLanka AI is an educational project. It is not affiliated with or endorsed by the Government of Sri Lanka, the Disaster Management Centre, NBRO or FEMA. Its answers are AI-generated, may be wrong or incomplete, and are not official warnings, emergency instructions or medical advice.
+
+**In an emergency, always follow official instructions from the [Disaster Management Centre](https://www.dmc.gov.lk/), the [Department of Meteorology](https://meteo.gov.lk/), the emergency services and your local authorities.**

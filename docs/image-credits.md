@@ -14,6 +14,8 @@ All files came from Wikimedia Commons on 26 December 2026. Author, licence and r
 | Household emergency kit | `kit-*` | [First Aid Kit for Immediate Emergency Response 01](https://commons.wikimedia.org/wiki/File:First_Aid_Kit_for_Immediate_Emergency_Response_01.jpg) | ABORISADEADETONA | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Not recorded |
 | Family emergency plan | `plan-*` | [Person writing in a notebook while sitting at a desk](https://commons.wikimedia.org/wiki/File:Person_writing_in_a_notebook_while_sitting_at_a_desk.jpg) | Shixart1985 | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | Not recorded |
 
+The homepage screenshots in `docs/assets/screenshots/` show these photographs too. The root README credits them next to the images.
+
 ## Changes made
 
 Every photograph was cropped, resized and saved as AVIF and WebP. In the dark theme they are shown slightly darker. Camera metadata was not kept.
