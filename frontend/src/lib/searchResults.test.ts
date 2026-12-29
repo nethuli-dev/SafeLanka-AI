@@ -16,8 +16,8 @@ describe('usableSearchResults', () => {
   it('keeps rank, text, filename and page, in the returned order', () => {
     expect(usableSearchResults([result(), result({ text: 'Second.', page_number: null })])).toEqual({
       results: [
-        { rank: 1, text: 'Move to higher ground.', filename: 'test-guide.pdf', pageNumber: 3 },
-        { rank: 2, text: 'Second.', filename: 'test-guide.pdf', pageNumber: null },
+        { rank: 1, text: 'Move to higher ground.', filename: 'test-guide.pdf', pageNumber: 3, origin: null },
+        { rank: 2, text: 'Second.', filename: 'test-guide.pdf', pageNumber: null, origin: null },
       ],
       skipped: 0,
     })
@@ -25,7 +25,7 @@ describe('usableSearchResults', () => {
 
   it('never carries the score, document ID or chunk ID', () => {
     const [shown] = usableSearchResults([result()]).results
-    expect(Object.keys(shown).sort()).toEqual(['filename', 'pageNumber', 'rank', 'text'])
+    expect(Object.keys(shown).sort()).toEqual(['filename', 'origin', 'pageNumber', 'rank', 'text'])
   })
 
   it('returns nothing for a missing or non-array value', () => {
@@ -49,6 +49,15 @@ describe('usableSearchResults', () => {
   it('uses null, not a made-up name, when the filename is missing', () => {
     for (const filename of ['', '  ', undefined, 7]) {
       expect(usableSearchResults([result({ filename })]).results[0].filename).toBeNull()
+    }
+  })
+
+  it('keeps a recorded origin and never guesses one', () => {
+    for (const origin of ['sri_lanka', 'international']) {
+      expect(usableSearchResults([result({ origin })]).results[0].origin).toBe(origin)
+    }
+    for (const origin of [undefined, null, '', 'official', 7]) {
+      expect(usableSearchResults([result({ origin })]).results[0].origin).toBeNull()
     }
   })
 

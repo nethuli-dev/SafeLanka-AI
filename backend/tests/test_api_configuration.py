@@ -382,36 +382,47 @@ def test_openapi_exposes_no_secrets_or_environment_values(monkeypatch):
         assert value not in docs
 
 
-# --- Documentation defects (strict xfail: they fail loudly once fixed) --------
-# Each test asserts the desired documentation. Remove the marker when fixing.
+# --- Documented responses -------------------------------------------------------
+# A strict xfail marks a remaining defect: remove the marker when fixing it.
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Documentation defect: /api/search defines no response model, so its 200 "
-    "response schema in OpenAPI is empty ({})"
-))
-def test_defect_search_success_response_schema_should_be_documented():
+def test_search_success_response_schema_is_documented():
     schema = operation("/api/search")["responses"]["200"]["content"]["application/json"]["schema"]
 
-    assert schema != {}
+    assert schema == {"$ref": "#/components/schemas/SearchResponse"}
+    item = openapi()["components"]["schemas"]["SearchResultItem"]
+    assert set(item["properties"]) == {"text", "filename", "page_number", "document_id", "chunk_id", "score", "origin"}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Documentation defect: error status codes the endpoint returns are not declared in "
-    "OpenAPI (only 200 and 422 are documented)"
-))
 @pytest.mark.parametrize(
     "path, status_codes",
     [
-        ("/api/documents/upload", {"400", "409", "413", "500"}),
-        ("/api/search", {"500"}),
+        ("/api/documents/upload", {"400", "409", "413", "500", "503"}),
+        ("/api/search", {"429", "500", "503"}),
         ("/api/ai/test", {"429", "500", "502", "503", "504"}),
         ("/api/ask", {"429", "500", "502", "503", "504"}),
     ],
 )
-def test_defect_error_responses_should_be_documented(path, status_codes):
+def test_error_responses_are_documented(path, status_codes):
     documented = set(operation(path)["responses"])
 
     assert status_codes <= documented
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/api/ask", {"question": "PRIVATE " + "x" * 1000}),
+    ("/api/search", {"query": "PRIVATE " + "x" * 1000}),
+    ("/api/ai/test", {"prompt": "PRIVATE " + "x" * 8000}),
+    ("/api/ask", ["PRIVATE"]),
+])
+def test_validation_errors_never_repeat_what_was_sent(path, body):
+    response = client.post(path, json=body)
+
+    assert response.status_code == 422
+    assert "PRIVATE" not in response.text
+    # Everything else FastAPI normally returns is kept.
+    for issue in response.json()["detail"]:
+        assert {"type", "loc", "msg"} <= set(issue)
+        assert "input" not in issue
 
 
 def _schema_types(schema):

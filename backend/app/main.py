@@ -1,7 +1,9 @@
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_cors_origins, is_public_deployment, require_public_deployment_settings
 from app.core.rate_limit import RateLimitMiddleware, load_rate_limit_settings
+from app.api.errors import validation_error_response
 from app.api.documents import router as documents_router
 from app.api.search import router as search_router
 from app.api.ai import router as ai_router
@@ -30,6 +32,9 @@ def create_app() -> FastAPI:
     )
     application.state.public_deployment = public_deployment
     application.state.rate_limits = rate_limits
+
+    # Validation errors must not repeat the client's question or file.
+    application.add_exception_handler(RequestValidationError, validation_error_response)
 
     # Added first, so CORSMiddleware (added last) wraps it and 429 responses
     # carry CORS headers the browser needs to read them.

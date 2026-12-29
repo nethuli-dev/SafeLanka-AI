@@ -100,6 +100,22 @@ describe('SearchPage', () => {
     expect(options.map((option) => option.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
   })
 
+  it('labels each result with who published it, and says nothing when that is not recorded', async () => {
+    searchMock.mockResolvedValue(
+      response([result({ origin: 'international' }), result({ origin: 'sri_lanka' }), result()]),
+    )
+    const { user, type, searchButton, resultsRegion } = setup()
+
+    await type('flood')
+    await user.click(searchButton())
+
+    const cards = await within(resultsRegion()).findAllByRole('listitem')
+    expect(cards).toHaveLength(3)
+    expect(within(cards[0]).getByText('International reference, not Sri Lankan guidance')).toBeInTheDocument()
+    expect(within(cards[1]).getByText('Published in Sri Lanka')).toBeInTheDocument()
+    expect(cards[2]).not.toHaveTextContent(/Sri Lanka/)
+  })
+
   describe('validation', () => {
     it('sends the trimmed query and the chosen number of results', async () => {
       searchMock.mockResolvedValue(response([result()]))

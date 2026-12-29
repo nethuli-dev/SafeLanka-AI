@@ -7,6 +7,7 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from app.api.errors import error_responses
 from app.api.knowledge_base import call_knowledge_base
 from app.services.pdf_service import extract_pdf_pages
 from app.services.text_cleaner import clean_text
@@ -42,7 +43,11 @@ class DocumentUploadResponse(BaseModel):
     stored_vectors: int
 
 
-@router.post("/upload", response_model=DocumentUploadResponse)
+@router.post(
+    "/upload",
+    response_model=DocumentUploadResponse,
+    responses=error_responses(400, 409, 413, 500, 503),
+)
 async def upload_document(file: UploadFile = File(...)):
 
     # Sanitize and validate the filename.

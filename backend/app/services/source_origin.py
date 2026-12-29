@@ -26,7 +26,8 @@ _INTERNATIONAL_PREFIXES = ("readygov", "ready-gov", "ready_gov", "fema", "unesco
 
 
 def source_origin(filename: str | None) -> SourceOrigin | None:
-    name = (filename or "").strip().lower()
+    # Stored metadata is not validated, so a name may not even be text.
+    name = filename.strip().lower() if isinstance(filename, str) else ""
     if name in _SRI_LANKAN_DOCUMENTS:
         return "sri_lanka"
     if name.startswith(_INTERNATIONAL_PREFIXES):

@@ -1,11 +1,11 @@
-import type { SearchResult } from '../api/types'
+import type { SearchResult, SourceOrigin } from '../api/types'
 
 /**
  * Search results from POST /api/search, checked before display.
  *
- * The backend passes stored fields through without a response model, so a
- * result is shown only if it has passage text. Only the rank, filename, page
- * and text are displayed: never the similarity score, document ID or chunk ID.
+ * The backend passes stored fields through without validating them, so a
+ * result is shown only if it has passage text. Only the rank, filename, page,
+ * origin and text are displayed: never the similarity score, document ID or chunk ID.
  */
 export interface DisplaySearchResult {
   /** 1-based position in the order the backend returned (best match first). */
@@ -14,6 +14,8 @@ export interface DisplaySearchResult {
   /** Null when the stored filename is missing; never replaced by a made-up name. */
   filename: string | null
   pageNumber: number | null
+  /** Null when not recorded; never guessed. */
+  origin: SourceOrigin | null
 }
 
 export interface UsableSearchResults {
@@ -39,6 +41,7 @@ export function usableSearchResults(value: unknown): UsableSearchResults {
       text,
       filename: filename || null,
       pageNumber: isPositiveInteger(record?.page_number) ? record.page_number : null,
+      origin: record?.origin === 'sri_lanka' || record?.origin === 'international' ? record.origin : null,
     })
   })
   return { results, skipped: value.length - results.length }

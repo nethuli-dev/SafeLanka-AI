@@ -186,7 +186,7 @@ QUERY = "What should I do during a flood warning?"
 FAKE_EMBEDDING = [0.123456] * 384
 UNAVAILABLE_503 = {"detail": KNOWLEDGE_BASE_UNAVAILABLE}  # same as /api/ask
 RESPONSE_KEYS = {"query", "top_k", "total_results", "results", "message"}
-RESULT_KEYS = {"text", "filename", "page_number", "document_id", "chunk_id", "score"}
+RESULT_KEYS = {"text", "filename", "page_number", "document_id", "chunk_id", "score", "origin"}
 
 
 def search(payload):
@@ -257,6 +257,22 @@ def test_search_response_contains_only_intended_fields(mock_embedding, mock_qdra
     assert "a" * 64 not in response.text and "debug" not in response.text
 
 
+@pytest.mark.parametrize("filename, origin", [
+    ("nbro-monsoon-landslide-preparedness-en-2021.pdf", "sri_lanka"),
+    ("readygov-tsunami-info-sheet-en-2024.pdf", "international"),
+    ("Unknown leaflet.pdf", None),  # never guessed
+    (None, None),
+    (7, None),
+])
+def test_search_results_say_who_published_them(mock_embedding, mock_qdrant, filename, origin):
+    mock_qdrant.query_points.return_value = SimpleNamespace(points=[make_point(filename=filename)])
+
+    response = search({"query": QUERY})
+
+    assert response.status_code == 200
+    assert response.json()["results"][0]["origin"] == origin
+
+
 def test_search_strips_query_before_embedding(mock_embedding, mock_qdrant):
     response = search({"query": f"  {QUERY}\n"})
 
@@ -274,7 +290,7 @@ def test_search_result_with_missing_payload_uses_defaults(mock_embedding, mock_q
     assert response.status_code == 200
     assert response.json()["results"] == [{
         "text": "", "filename": "", "page_number": None,
-        "document_id": "", "chunk_id": "", "score": 0.5,
+        "document_id": "", "chunk_id": "", "score": 0.5, "origin": None,
     }]
 
 
@@ -501,7 +517,7 @@ def test_search_payload_values_are_returned_without_type_checks(mock_embedding, 
     assert response.status_code == 200
     assert response.json()["results"] == [{
         "text": 5, "filename": None, "page_number": "4",
-        "document_id": "", "chunk_id": "", "score": 0.5,
+        "document_id": "", "chunk_id": "", "score": 0.5, "origin": None,
     }]
 
 

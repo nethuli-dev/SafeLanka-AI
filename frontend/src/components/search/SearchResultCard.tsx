@@ -9,7 +9,7 @@ import { passagePreview, type DisplaySearchResult } from '../../lib/searchResult
 export const UNKNOWN_DOCUMENT = en.searchResults.unknownDocument
 
 /**
- * One matching passage: its rank, document, page and text.
+ * One matching passage: its rank, document, page, origin and text.
  *
  * The passage is rendered as text, never as HTML. Long passages start
  * shortened; the toggle shows the full text. No similarity score is shown.
@@ -41,6 +41,7 @@ export function SearchResultCard({ result }: { result: DisplaySearchResult }) {
             <span className={result.filename ? '[overflow-wrap:anywhere]' : 'italic text-soft'}>{documentName}</span>
           </h3>
           {result.pageNumber !== null && <p className="text-sm text-soft">{t.page(result.pageNumber)}</p>}
+          {result.origin && <p className="text-sm text-soft">{messages.sources.origin[result.origin]}</p>}
 
           <p id={passageId} className="whitespace-pre-line text-sm leading-6 text-ink [overflow-wrap:anywhere]">
             {preview && !expanded ? preview : result.text}

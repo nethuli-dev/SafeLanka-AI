@@ -458,11 +458,9 @@ def test_success_response_is_a_summary_without_chunk_text(mock_qdrant, mock_embe
     assert stored_texts == [text, text]
 
 
-# --- Defects revealed (strict xfail: they fail loudly once fixed) -------------
-# Each test asserts the desired behaviour. Remove the marker when fixing.
+# --- Validation errors never repeat the file ----------------------------------
 
-@pytest.mark.xfail(strict=True, reason="Defect: 422 for an empty filename echoes the whole uploaded file back")
-def test_defect_empty_filename_error_should_not_echo_file_content():
+def test_empty_filename_error_does_not_echo_file_content():
     marker = "Confidential document body that must not be echoed."
 
     response = upload("", create_pdf(text=marker))

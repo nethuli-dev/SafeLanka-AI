@@ -578,7 +578,7 @@ def test_success_response_exposes_no_internal_data(rag):
     assert FAKE_API_KEY not in response.text
 
 
-# --- Current behaviour and defect: malformed Qdrant payload metadata ----------
+# --- Malformed Qdrant payload metadata -----------------------------------------
 
 non_raising_client = TestClient(app, raise_server_exceptions=False)
 
@@ -589,28 +589,11 @@ MALFORMED_PAYLOADS = [
 
 
 @pytest.mark.parametrize("payload", MALFORMED_PAYLOADS, ids=["filename-null", "page-number-text"])
-def test_malformed_payload_metadata_currently_crashes_after_gemini(rag, payload):
-    # Current behaviour: the bad value reaches AskResponse, which is built
-    # outside the endpoint's error handling, so the request fails with an
-    # unhandled exception (plain-text 500) after Gemini has already been paid for.
+def test_malformed_payload_metadata_returns_the_json_error(rag, payload):
     rag.qdrant.query_points.return_value = qdrant_points([(0.9, payload)])
 
     response = ask(test_client=non_raising_client)
 
     assert response.status_code == 500
-    assert response.text == "Internal Server Error"
-    rag.sdk.models.generate_content.assert_called_once()
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "Defect: malformed Qdrant payload metadata raises while building AskResponse, "
-    "outside /api/ask error handling -> unhandled plain-text 500 instead of the JSON error"
-))
-@pytest.mark.parametrize("payload", MALFORMED_PAYLOADS, ids=["filename-null", "page-number-text"])
-def test_defect_malformed_payload_should_return_json_error(rag, payload):
-    rag.qdrant.query_points.return_value = qdrant_points([(0.9, payload)])
-
-    response = ask(test_client=non_raising_client)
-
     assert response.headers["content-type"].startswith("application/json")
     assert response.json() == {"detail": UNEXPECTED_ASK_ERROR}

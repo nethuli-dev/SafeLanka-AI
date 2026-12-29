@@ -4,12 +4,13 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.errors import error_responses
 from app.services.gemini_service import (
     GeminiConfigurationError,
     GeminiServiceError,
 )
 from app.services.citation_service import CitationStatus
-from app.services.qa_service import QAStatus, answer_question
+from app.services.qa_service import QAResult, QAStatus, answer_question
 from app.services.rag_service import AnswerLanguage
 from app.services.retrieval_service import RetrievalError
 from app.services.source_origin import SourceOrigin
@@ -87,32 +88,7 @@ class AskResponse(BaseModel):
     query_translated: bool
 
 
-@router.post("/ask", response_model=AskResponse)
-async def ask_question(request: AskRequest):
-    try:
-        # Embedding, Qdrant and Gemini calls are blocking; keep them off the event loop.
-        result = await run_in_threadpool(
-            answer_question,
-            request.question,
-            top_k=request.top_k,
-            min_score=request.min_score,
-            language=request.language,
-        )
-    except RetrievalError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    except GeminiConfigurationError as error:
-        # Service-defined messages only (never raw SDK text); safe for clients.
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    except GeminiServiceError as error:
-        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
-    except Exception as error:
-        # Type only: the message could contain the question or document text.
-        logger.error("Unexpected error answering question: %s", type(error).__name__)
-        raise HTTPException(
-            status_code=500,
-            detail="An unexpected error occurred while answering the question."
-        ) from error
-
+def _ask_response(result: QAResult) -> AskResponse:
     cited_ids = set(result.cited_source_ids)
     return AskResponse(
         answer=result.answer,
@@ -136,3 +112,36 @@ async def ask_question(request: AskRequest):
         answer_language=result.answer_language,
         query_translated=result.query_translated,
     )
+
+
+@router.post(
+    "/ask",
+    response_model=AskResponse,
+    responses=error_responses(429, 500, 502, 503, 504),
+)
+async def ask_question(request: AskRequest):
+    try:
+        # Embedding, Qdrant and Gemini calls are blocking; keep them off the event loop.
+        result = await run_in_threadpool(
+            answer_question,
+            request.question,
+            top_k=request.top_k,
+            min_score=request.min_score,
+            language=request.language,
+        )
+        # Inside the try: malformed stored metadata (e.g. no filename) fails here.
+        return _ask_response(result)
+    except RetrievalError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except GeminiConfigurationError as error:
+        # Service-defined messages only (never raw SDK text); safe for clients.
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except GeminiServiceError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+    except Exception as error:
+        # Type only: the message could contain the question or document text.
+        logger.error("Unexpected error answering question: %s", type(error).__name__)
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while answering the question."
+        ) from error

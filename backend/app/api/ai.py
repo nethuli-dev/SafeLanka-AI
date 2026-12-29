@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.errors import error_responses
 from app.services.gemini_service import (
     GeminiConfigurationError,
     GeminiServiceError,
@@ -32,7 +33,11 @@ class AITestResponse(BaseModel):
     model: str
 
 
-@router.post("/test", response_model=AITestResponse)
+@router.post(
+    "/test",
+    response_model=AITestResponse,
+    responses=error_responses(429, 500, 502, 503, 504),
+)
 async def test_gemini(request: AITestRequest):
     try:
         # The google-genai client is synchronous; keep it off the event loop.

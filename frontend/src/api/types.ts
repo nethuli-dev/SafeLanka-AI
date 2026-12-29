@@ -97,9 +97,9 @@ export interface SearchRequest {
 }
 
 /**
- * One matching passage, best match first. The backend has no response model
- * for /api/search and passes these fields straight from the knowledge base,
- * so they are checked before display (lib/searchResults.ts).
+ * One matching passage, best match first. The backend passes these fields from
+ * the knowledge base without validating them, so they are checked before
+ * display (lib/searchResults.ts).
  */
 export interface SearchResult {
   text: string
@@ -109,6 +109,8 @@ export interface SearchResult {
   chunk_id: string
   /** Raw cosine similarity, used only for ordering: never shown as confidence or accuracy. */
   score: number
+  /** Who published the document; null or missing when not recorded. */
+  origin?: SourceOrigin | null
 }
 
 export interface SearchResponse {
